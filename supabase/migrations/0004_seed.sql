@@ -3,7 +3,7 @@ insert into public.settings (key, value) values
   ('max_headcount', '10'), ('max_audit_stores', '30'), ('urgent_days', '2'), ('horizon_days', '180'),
   ('quick_shifts', '["08:00-22:00","09:00-17:00","12:00-20:00","14:00-22:00","08:30-16:30","16:00-22:00"]'),
   ('positions', '{"store":"Part-time Sales Staff","audit":"Audit Staff","marketing":"Event Staff"}'),
-  ('depts', '[["Marketing","MKT","dept-mkt"]]'),
+  ('depts', '[["Marketing – Nhóm 1","MKT1","dept-mkt-1",[]],["Marketing – Nhóm 2","MKT2","dept-mkt-2",[]]]'),
   ('hr_contact', '"HR Communication · hrcommunication@acfc.com.vn"'),
   ('sync_url', '""')
 on conflict (key) do nothing;

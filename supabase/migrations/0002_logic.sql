@@ -134,7 +134,7 @@ declare
   ttype public.ticket_type; st public.stores; ev public.events; t public.tickets;
   s_start time; s_end time; rsn public.reasons; d text; hc int; dd date;
   pool bigint[]; regions text[]; cities text[]; urgent_days date[] := '{}'; n_days int := 0; n_slots int := 0;
-  pos text; positions jsonb := private.setting('positions', '{}'::jsonb);
+  pos text; positions jsonb := private.setting('positions', '{}'::jsonb); grp_brands jsonb;
 begin
   -- type
   ttype := case when coalesce(p->>'type','') = 'sale_project' then 'sale_project'::public.ticket_type
@@ -175,6 +175,11 @@ begin
     if st.id is null then perform private.fail('Vui lòng chọn 1 cửa hàng.'); end if;
   end if;
   if st.id is not null and st.status ilike 'closed%' then perform private.fail('Cửa hàng này đã đóng cửa.'); end if;
+  if req.requester_kind = 'marketing' and st.id is not null then
+    select g->3 into grp_brands from jsonb_array_elements(coalesce(private.setting('depts'), '[]'::jsonb)) g where g->>2 = req.username limit 1;
+    if jsonb_typeof(grp_brands) = 'array' and jsonb_array_length(grp_brands) > 0 and not (grp_brands ? st.brand_code) then
+      perform private.fail('Cửa hàng ' || st.name || ' không thuộc nhóm brand của bạn.'); end if;
+  end if;
 
   -- days
   if jsonb_typeof(p->'days') is distinct from 'object' then perform private.fail('Vui lòng chọn ít nhất 1 ngày.'); end if;
@@ -276,6 +281,8 @@ begin
     'userRole', me.role, 'kind', me.requester_kind, 'name', me.display_name, 'account', me.username,
     'lead', me.role in ('ta_lead','manager','admin'), 'region', me.region, 'code', me.dept_code,
     'brand', st.brand_code, 'city', st.city, 'store', st.name, 'storeId', st.id,
+    'group', (select g->>0 from jsonb_array_elements(coalesce(private.setting('depts'), '[]'::jsonb)) g where g->>2 = me.username limit 1),
+    'brands', coalesce((select g->3 from jsonb_array_elements(coalesce(private.setting('depts'), '[]'::jsonb)) g where g->>2 = me.username and jsonb_typeof(g->3) = 'array' limit 1), '[]'::jsonb),
     'mustChange', me.must_change_pw));
 end $$;
 
@@ -331,14 +338,14 @@ language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare me public.profiles := private.me(); t public.tickets; n int;
 begin
-  if me.role not in ('hrbp','admin') then perform private.fail('Chỉ HRBP mới duyệt / từ chối yêu cầu.'); end if;
+  if me.role not in ('hrbp','manager','admin') then perform private.fail('Chỉ HRBP / Manager mới duyệt / từ chối yêu cầu.'); end if;
   select * into t from public.tickets where id = ticket_id for update;
   if t.id is null then perform private.fail('Không tìm thấy yêu cầu.'); end if;
   if t.status <> 'pending' then perform private.fail('Yêu cầu này đã được xử lý (' || t.status || ').'); end if;
   if not accept then
     if coalesce(btrim(note),'') = '' then perform private.fail('Vui lòng nhập lý do từ chối.'); end if;
     update public.tickets set status = 'rejected', decided_by = me.id, decided_at = now(), decision_note = btrim(note), updated_at = now() where id = t.id;
-    perform private.log(t.id, 'rejected', format('HRBP %s từ chối %s · %s', me.display_name, t.code, btrim(note)), '{}', array[t.requester_id]);
+    perform private.log(t.id, 'rejected', format('%s %s từ chối %s · %s', case me.role when 'manager' then 'Manager' when 'admin' then 'Admin' else 'HRBP' end, me.display_name, t.code, btrim(note)), '{}', array[t.requester_id]);
     return jsonb_build_object('ok', true, 'status', 'rejected');
   end if;
   n := private.make_slots(t.id, false);
@@ -348,7 +355,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Tất cả các ngày của yêu cầu này đã qua, yêu cầu được chuyển sang Hết hạn.');
   end if;
   update public.tickets set status = 'approved', decided_by = me.id, decided_at = now(), decision_note = nullif(btrim(note),''), updated_at = now() where id = t.id;
-  perform private.log(t.id, 'approved', format('HRBP %s duyệt %s · %s · %s slot chờ xếp', me.display_name, t.code, private.store_label(t), n),
+  perform private.log(t.id, 'approved', format('%s %s duyệt %s · %s · %s slot chờ xếp', case me.role when 'manager' then 'Manager' when 'admin' then 'Admin' else 'HRBP' end, me.display_name, t.code, private.store_label(t), n),
                       jsonb_build_object('slots', n), private.ticket_tas(t.id) || t.requester_id);
   return jsonb_build_object('ok', true, 'status', 'approved', 'slots', n);
 end $$;

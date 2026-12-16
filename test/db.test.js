@@ -87,12 +87,18 @@ async function seed() {
   r = await as("st_ods", "pt_list"); ok(r.requests.length === 2 && r.requests[0].state === "pending", "own list", r.requests && r.requests.map(x => x.state));
   r = await as("st_ods", "pt_decide", [t1, true, null]); ok(!r.ok && /HRBP/.test(r.error), "store can't approve");
   r = await as("ta1", "pt_decide", [t1, true, null]); ok(!r.ok, "TA can't approve");
+  r = await as("lead", "pt_decide", [t1, true, null]); ok(!r.ok, "TA Lead can't approve");
 
   console.log("• approval");
   r = await as("hrbp", "pt_decide", [t2, false, ""]); ok(!r.ok && /lý do từ chối/.test(r.error), "reject needs reason");
   r = await as("hrbp", "pt_decide", [t2, false, "Không đủ ngân sách ca đêm"]); ok(r.ok && r.status === "rejected", "reject", r);
   r = await as("st_ods", "pt_inbox"); ok(r.unread === 1 && r.items[0].action === "rejected", "requester told of reject", r);
   r = await as("hrbp", "pt_decide", [t2, true, null]); ok(!r.ok && /đã được xử lý/.test(r.error), "can't decide twice");
+  let tm0 = (await as("st_ods", "pt_submit", [{ ...base, days: { [D(12)]: 1 } }])).id;
+  r = await as("mgr", "pt_decide", [tm0, true, null]); ok(r.ok && r.status === "approved", "manager can approve", r);
+  r = await as("st_ods", "pt_inbox"); ok(/Manager User mgr duyệt/.test(r.items[0].message), "requester sees manager approval", r.items && r.items[0]);
+  await as("st_ods", "pt_cancel", [tm0, "test cleanup"]);
+  for (const u of ["ta1", "lead", "st_ods"]) await as(u, "pt_inbox_read", [null]);
   r = await as("hrbp", "pt_decide", [t1, true, "OK"]); ok(r.ok && r.slots === 5, "approve creates 5 slots", r);
   r = await as("ta1", "pt_inbox"); ok(r.unread === 1 && r.items[0].action === "approved", "TA told of approval", r);
   r = await as("lead", "pt_inbox"); ok(r.unread === 1, "TA Lead told too", r);
@@ -166,6 +172,10 @@ async function seed() {
   ok(r.ok, "marketing submit", r); const tm = r.id; await as("hrbp", "pt_decide", [tm, true, null]);
   r = await as("ta2", "pt_ta_shifts"); ok(r.shifts.find(x => x.id === tm && x.mine && x.position === "Event Staff"), "marketing → ta2, Event Staff");
   r = await as("mkt", "pt_submit", [{ ...base, reason: "Sự kiện / Activation / Booth", store: "OLD STORE CLOSED HCM", days: { [D(9)]: 2 } }]); ok(!r.ok && /đóng cửa/.test(r.error), "closed store refused", r);
+  await db.query(`update public.settings set value = '[["MKT Nhóm 1","MKT1","mkt",["GAP"]]]' where key = 'depts'`);
+  r = await as("mkt", "pt_submit", [{ ...base, reason: "Sự kiện / Activation / Booth", store: "OWNDAYS PARC MALL HCM", days: { [D(9)]: 1 } }]); ok(!r.ok && /không thuộc nhóm brand/.test(r.error), "marketing group limited to its brands", r);
+  r = await as("mkt", "pt_session"); ok(r.session.group === "MKT Nhóm 1" && r.session.brands[0] === "GAP", "session carries group + brands", r.session);
+  await db.query(`update public.settings set value = '[["Marketing – Nhóm 1","MKT1","dept-mkt-1",[]],["Marketing – Nhóm 2","MKT2","dept-mkt-2",[]]]' where key = 'depts'`);
   const ev = (await db.query("select id from public.events limit 1")).rows[0].id;
   const sp = { ...base, type: "sale_project", eventId: ev, reason: "Sale Project (sự kiện bán hàng)" };
   r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(!r.ok && /chưa mở/.test(r.error), "event off", r);

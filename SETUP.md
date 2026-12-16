@@ -97,7 +97,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
   - HRBP, Manager and Admin can reduce or cancel with a reason. This **releases** the people already assigned.
   - HRBP and the responsible TAs get an inbox alert.
 - **Audit:** a **pool** of N people per day across up to 30 stores, **one region per ticket**, labelled "AUDIT POOL <city>".
-- **Marketing:** Event Staff, one store per ticket (brand + city filter).
+- **Marketing:** Event Staff, one store per ticket (brand + city filter). Two **brand groups** (Admin ▸ Nhóm Marketing): users pick their group at login (default PIN 123456, changed at first login); each group only sees and requests its own brands (empty list = all brands).
 - **Sale Project:** only during an enabled event, with dates inside the event.
 - **Roles:**
 
@@ -106,6 +106,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
   | Admin | everything | everything, plus Admin |
   | Manager | everything | assigns |
   | HRBP | everything | approves/rejects, enters backdates, reduces/cancels — no assigning |
+  | Manager (16/12) | everything | also approves/rejects like HRBP |
   | TA Lead | their team's scope | assigns for the team |
   | TA | the team's scope | assigns own rows only |
   | Requester | own tickets | creates, reduces, cancels |

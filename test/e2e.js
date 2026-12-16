@@ -119,7 +119,8 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-unpick="GAP VCC BA TRIEU HAN"]'); await page.click('[data-store="NIKE SAIGON CENTER HCM"]');
   await page.click('[data-shift="08:00-22:00"]'); await tapDay(D(8)); await page.click('[data-reason="Kiểm kê định kỳ"]');
   await page.click("[data-submit2]"); await page.click("#confirmSubmit"); await page.waitForSelector(".success"); ok(true, "audit pool submitted"); await logout();
-  await page.click('[data-group="dept"]'); await page.fill("#fPin", "333333"); await page.click("#loginBtn"); await page.waitForSelector("#storeList");
+  await page.click('[data-group="dept"]'); await page.selectOption("#fDept", "Marketing – Nhóm 1"); await page.fill("#fPin", "333333"); await page.click("#loginBtn"); await page.waitForSelector("#storeList");
+  ok(!(await page.locator("#storeList").innerText()).includes("NIKE"), "marketing group 1 sees only its brands");
   await page.selectOption("#storeBrand", "GAP"); await page.click('[data-store="GAP VCC BA TRIEU HAN"]');
   await page.click('[data-shift="09:00-17:00"]'); await tapDay(D(9)); await page.click('[data-reason="Sự kiện / Activation / Booth"]');
   await page.click("[data-submit2]"); await page.click("#confirmSubmit"); await page.waitForSelector(".success"); ok(true, "marketing submitted"); await logout();
@@ -144,6 +145,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Chưa có người phụ trách"), "coverage gaps listed"); await snap("admin-resp");
   await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rType", "store"); await page.selectOption("#rBrand", "TOM"); await page.selectOption("#rRegion", "South");
   await page.click("#rAdd"); await page.waitForTimeout(600); ok((await text()).includes("TOM"), "responsibility added");
+  await page.click('[data-sec="mkt"]'); await page.waitForSelector("#mkSave"); await snap("admin-mkt");
+  ok((await page.locator("#adBody").innerText()).includes("chưa tạo"), "group 2 account not created yet");
+  await page.click("#mkSave"); await page.waitForSelector("#modalBody >> text=dept-mkt-2"); ok(true, "group 2 account created with 123456"); await page.click("#modalBody [data-close]");
   await page.click('[data-sec="events"]'); await page.waitForSelector(".admintable"); ok((await text()).includes("Super Sale 2026"), "events list"); await snap("admin-events");
   await page.click('[data-sec="reasons"]'); await page.waitForSelector(".admintable"); await snap("admin-reasons");
   await page.click('[data-sec="settings"]'); await page.waitForSelector("[data-set]"); await snap("admin-settings");
@@ -174,6 +178,10 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "ODS"); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", "OWNDAYS PARC MALL HCM");
   await page.fill("#fPin", "246810"); await page.click("#loginBtn"); await page.waitForSelector("#pwNew"); ok(true, "shared default PIN logs in + forced change");
   await page.click("#pwOut"); await page.waitForSelector(".login");
+  // Marketing group 2: default PIN 123456 then forced change
+  await page.reload(); await page.waitForSelector(".login");
+  await page.click('[data-group="dept"]'); await page.selectOption("#fDept", "Marketing – Nhóm 2"); await page.fill("#fPin", "123456"); await page.click("#loginBtn");
+  await page.waitForSelector("#pwNew"); ok(true, "marketing group 2 logs in with 123456 + must change"); await page.click("#pwOut"); await page.waitForSelector(".login");
   // ---------- store PIN forced change
   await loginStore("NIKE SAIGON CENTER HCM", "222222"); await page.waitForSelector("#pwNew");
   await page.fill("#pwNew", "12345"); await page.fill("#pwNew2", "12345"); await page.click("#pwOk"); ok((await page.locator("#pwErr").innerText()).includes("6 chữ số"), "PIN must be 6 digits");

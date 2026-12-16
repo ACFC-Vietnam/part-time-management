@@ -4,7 +4,8 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 (async () => {
   const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" }); await db.connect();
   await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox, public.sync_runs restart identity cascade; delete from auth.users;
-    update public.settings set value='2' where key='urgent_days'; update public.settings set value='"https://script.google.com/macros/s/TEST/exec"' where key='sync_url';`);
+    update public.settings set value='2' where key='urgent_days'; update public.settings set value='"https://script.google.com/macros/s/TEST/exec"' where key='sync_url';
+    update public.settings set value='[["Marketing – Nhóm 1","MKT1","dept-mkt",["GAP","ODS"]],["Marketing – Nhóm 2","MKT2","dept-mkt-2",[]]]' where key='depts';`);
   const S = [["OWNDAYS SAIGON CENTER HCM","ODS","OWNDAYS","Hồ Chí Minh","South","SGCMAL"],["NIKE SAIGON CENTER HCM","NIK","NIKE","Hồ Chí Minh","South","SGCMAL"],
     ["OWNDAYS PARC MALL HCM","ODS","OWNDAYS","Hồ Chí Minh","South","PRCMAL"],["GAP VCC BA TRIEU HAN","GAP","GAP","Hà Nội","North","VCCBTR"],
     ["MANGO GOLD COAST KHO","MNG","MANGO","Khánh Hòa","South","GLDCST"],["TOMMY HILFIGER VCC DONG KHOI HCM","TOM","TOMMY HILFIGER","Hồ Chí Minh","South","VCCDKH"]];
