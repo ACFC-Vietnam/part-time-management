@@ -38,10 +38,11 @@ async function adminUsers(body, uid) {
   const pinAcc = (role, kind) => role === "requester" && kind !== "audit";
   if (body.action === "create") {
     const u = String(body.username || "").toLowerCase();
-    if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u)) return { ok: false, error: "Tên đăng nhập không hợp lệ" };
+    if (pinAcc(body.role, body.kind) ? !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u) : !/^[a-z0-9._%+-]+@acfc\.com\.vn$/.test(u)) return { ok: false, error: "Vui lòng nhập email công ty" };
+    const email = u.indexOf("@") > 0 ? u : u + "@" + DOMAIN;
     if (pinAcc(body.role, body.kind) ? !/^\d{6}$/.test(body.password) : String(body.password).length < 8) return { ok: false, error: "Mật khẩu tạm không hợp lệ" };
-    if ((await db.query("select 1 from auth.users where email=$1", [u + "@" + DOMAIN])).rowCount) return { ok: false, error: "Tên đăng nhập đã tồn tại." };
-    const id = (await db.query("insert into auth.users (email, pw) values ($1,$2) returning id", [u + "@" + DOMAIN, hash(body.password)])).rows[0].id;
+    if ((await db.query("select 1 from auth.users where email=$1", [email])).rowCount) return { ok: false, error: "Tài khoản / email này đã tồn tại." };
+    const id = (await db.query("insert into auth.users (email, pw) values ($1,$2) returning id", [email, hash(body.password)])).rows[0].id;
     const st = body.role === "requester" && body.kind === "store" ? (await db.query("select id from public.stores where name=$1", [body.store])).rows[0] : null;
     await db.query(`insert into public.profiles (id, username, display_name, role, requester_kind, store_id, dept_code, region, lead_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [id, u, body.name || u, body.role, body.role === "requester" ? body.kind : null, st ? st.id : null, body.kind === "marketing" ? body.dept || "MKT" : null, body.region || null, body.role === "ta" && body.leadId ? body.leadId : null]);

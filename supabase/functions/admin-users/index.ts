@@ -38,10 +38,21 @@ Deno.serve(async (req) => {
 
   if (b.action === "create") {
     const username = String(b.username ?? "").trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) return fail("Tên đăng nhập 3–40 ký tự: chữ thường không dấu, số, dấu . _ -");
     if (!ROLES.includes(b.role)) return fail("Vai trò không hợp lệ.");
     const kind = b.role === "requester" ? b.kind : null;
     if (b.role === "requester" && !KINDS.includes(kind)) return fail("Chọn loại người yêu cầu.");
+    let email = "";
+    if (isPinAccount(b.role, kind)) {                       // shared store / department account → short username
+      if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) return fail("Tên đăng nhập 3–40 ký tự: chữ thường không dấu, số, dấu . _ -");
+      email = `${username}@${DOMAIN}`;
+    } else {                                                 // personal account → company email
+      const { data: setting } = await admin.from("settings").select("value").eq("key", "login_domains").maybeSingle();
+      const domains: string[] = Array.isArray(setting?.value) && setting.value.length ? setting.value.map((d: string) => String(d).toLowerCase()) : ["acfc.com.vn"];
+      const m = /^[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec(username);
+      if (!m) return fail("Vui lòng nhập email công ty, vd. ten.ho@acfc.com.vn");
+      if (!domains.includes(m[1])) return fail("Chỉ dùng email công ty: @" + domains.join(", @"));
+      email = username;
+    }
     const password = String(b.password ?? "");
     if (isPinAccount(b.role, kind) ? !/^\d{6}$/.test(password) : password.length < 8) return fail(isPinAccount(b.role, kind) ? "Mã PIN gồm đúng 6 chữ số." : "Mật khẩu tạm cần ít nhất 8 ký tự.");
     let storeId: number | null = null;
@@ -51,8 +62,8 @@ Deno.serve(async (req) => {
       if (st.login) return fail(`Cửa hàng đã có tài khoản ${st.login}. Dùng “Đặt lại MK” thay vì tạo mới.`);
       storeId = st.id;
     }
-    const { data: created, error } = await admin.auth.admin.createUser({ email: `${username}@${DOMAIN}`, password, email_confirm: true, user_metadata: { username } });
-    if (error) return fail(/already/i.test(error.message) ? "Tên đăng nhập đã tồn tại." : error.message);
+    const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username } });
+    if (error) return fail(/already/i.test(error.message) ? "Tài khoản / email này đã tồn tại." : error.message);
     const { error: pErr } = await admin.from("profiles").insert({
       id: created.user.id, username, display_name: String(b.name || username).trim(), role: b.role, requester_kind: kind,
       store_id: storeId, dept_code: kind === "marketing" ? (b.dept || "MKT") : null, region: b.region || null,

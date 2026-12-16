@@ -5,7 +5,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 ## What is in this package
 | Folder | What it is |
 |---|---|
-| `index.html`, `config.js`, `assets/` | The website (repo root = GitHub Pages). It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. |
+| `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
 | `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0005`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
 | `apps-script/` | Google-side sync: stores + part-timers hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
@@ -22,7 +22,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 1. Sign up at supabase.com with **hrcommunication@acfc.com.vn** and create a free organization named "ACFC".
 2. In Claude, reconnect the Supabase connector to that account.
 3. Tell Claude when this is done. Claude then:
-   - creates the project `acfc-parttime` in **ap-southeast-1 (Singapore)** (done 16/12: project `acfc-parttime`, ref `niesdumezpqmfmdzxejw`)
+   - creates the project `acfc-parttime` in **ap-southeast-1 (Singapore)**
    - applies migrations `0001`–`0005` (and `0003` for the daily expiry job)
    - deploys `admin-users`
    - runs the security advisor and fills `site/config.js`
@@ -51,6 +51,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 6. **Deploy ▸ New deployment ▸ Web app**: Execute as **Me**, access **Anyone**. Paste the `/exec` URL into Admin ▸ Cài đặt ▸ `sync_url`. This enables the Đồng bộ ngay buttons.
 
 ## Step 3 — accounts and responsibilities (Luan / Admin, ~30 min)
+> **Login names:** personal accounts (Admin, Manager, HRBP, TA Lead, TA, Finance/Audit) use their **company email** (`@acfc.com.vn`; more domains can be added in Cài đặt ▸ `login_domains`). Shared PIN accounts keep short names: stores `st-0001`…, Marketing `dept-mkt`.
 1. Admin ▸ Tài khoản ▸ **+ Thêm tài khoản** for:
    - HRBP, Manager, TA Leads
    - TAs, with their TA Lead set
@@ -64,8 +65,8 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 4. Admin ▸ **Sale Project**: add "Super Sale …" events when needed (off by default).
 
 ## Step 4 — website on GitHub Pages (Claude, once Luan says go)
-1. Repo **`ACFC-Vietnam/part-time-management`** (public). The website files sit at the repo root, with `config.js` filled.
-2. Settings ▸ Pages ▸ Deploy from branch `main`, folder `/` (root). The site URL becomes `https://acfc-vietnam.github.io/part-time-management/`.
+1. Repo **`ACFC-Vietnam/parttime-request`** (public). Contents: the `site/` folder at the root, with `config.js` filled.
+2. Settings ▸ Pages ▸ Deploy from branch `main`, folder `/` (root). The site URL becomes `https://acfc-vietnam.github.io/parttime-request/`.
 3. Claude needs push access to the repo in this chat. Claude pushes only after Luan says go.
 
 ## Step 5 — cut-over (31/12 → 01/01)

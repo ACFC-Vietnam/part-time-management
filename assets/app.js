@@ -331,12 +331,12 @@
           <button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Đổi nhóm</button>
           <div class="grouphead"><span class="group__icon">${gIcon}</span>
             <div><h1 class="login__title" style="margin:0">${gTitle}</h1>
-            <p class="page-sub" style="margin:0">${audit ? "Đăng nhập bằng tài khoản được HR cấp" : dept ? "Đăng nhập bằng bộ phận và mã PIN bộ phận" : "Đăng nhập bằng cửa hàng và mã PIN cửa hàng"}</p></div></div>
+            <p class="page-sub" style="margin:0">${audit ? "Đăng nhập bằng email công ty và mật khẩu" : dept ? "Đăng nhập bằng bộ phận và mã PIN bộ phận" : "Đăng nhập bằng cửa hàng và mã PIN cửa hàng"}</p></div></div>
           ${dept ? `
           <label class="field"><span class="field__label">Bộ phận <span class="en">· Department</span></span>
             <select class="select" id="fDept"><option value="">Chọn bộ phận</option>${(m.depts || []).map(d => `<option value="${esc(d[0])}" ${d[0] === last || (m.depts || []).length === 1 ? "selected" : ""}>${esc(d[0])} · ${esc(d[1])}</option>`).join("")}</select></label>` : audit ? `
-          <label class="field"><span class="field__label">Tài khoản <span class="en">· Account</span></span>
-            <input class="input" id="fAcc" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(last)}" placeholder="${group === "ta" ? "vd. loan.mai" : "vd. audit.south"}"></label>
+          <label class="field"><span class="field__label">Email công ty <span class="en">· Company email</span></span>
+            <input class="input" id="fAcc" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(last)}" placeholder="ten.ho@acfc.com.vn"></label>
           <label class="field"><span class="field__label">Mật khẩu <span class="en">· Password</span></span>
             <input class="input" id="fPw" type="password" autocomplete="current-password"></label>` : `
           <label class="field"><span class="field__label">Thương hiệu <span class="en">· Brand</span></span>
@@ -1025,7 +1025,7 @@
           <h2 class="section__title">Người yêu cầu</h2>
           <div class="chips" id="bdKind">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"]].map(k => `<button type="button" class="chip" data-kind="${k[0]}" aria-pressed="${B.kind === k[0]}">${k[1]}</button>`).join("")}</div>
           ${B.kind !== "store" ? `<label class="field" style="margin-top:12px"><span class="field__label">Tài khoản người yêu cầu <span class="reqmark">*</span></span>
-            <input class="input" id="bdReq" value="${esc(B.requester || (B.kind === "marketing" ? "dept-mkt" : ""))}" placeholder="${B.kind === "audit" ? "vd. audit.south" : "dept-mkt"}" autocapitalize="none"></label>` : ""}
+            <input class="input" id="bdReq" value="${esc(B.requester || (B.kind === "marketing" ? "dept-mkt" : ""))}" placeholder="${B.kind === "audit" ? "email công ty của người yêu cầu" : "dept-mkt"}" autocapitalize="none"></label>` : ""}
           <label class="field" style="margin-top:12px"><span class="field__label">${B.kind === "audit" ? "Nhóm cửa hàng (cùng miền, cách nhau bởi dấu ;)" : "Cửa hàng"} <span class="reqmark">*</span></span>
             ${B.kind === "audit" ? `<textarea class="textarea" id="bdStores" placeholder="OWNDAYS PARC MALL HCM; NIKE SAIGON CENTER HCM">${esc(B.stores.join("; "))}</textarea>`
               : `<select class="select" id="bdStore"><option value="">Chọn cửa hàng</option>${m.stores.map(s => `<option ${B.stores[0] === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select>`}</label>
@@ -1573,7 +1573,7 @@
       const isNew = !p; p = p || { role: "ta", active: true };
       const body = openModal(`
         <h2 class="modal__title" id="modalTitle">${isNew ? "Thêm tài khoản" : "Sửa " + esc(p.username)}</h2>
-        ${isNew ? `<label class="field"><span class="field__label">Tên đăng nhập <span class="en">· chữ thường, không dấu, vd. loan.mai</span></span><input class="input" id="fU" autocapitalize="none"></label>` : ""}
+        ${isNew ? `<label class="field"><span class="field__label" id="fULabel">Email công ty</span><input class="input" id="fU" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn"></label>` : ""}
         <label class="field"><span class="field__label">Tên hiển thị</span><input class="input" id="fN" value="${esc(p.name || "")}"></label>
         <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
         <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
@@ -1587,6 +1587,8 @@
         <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Hủy</button><button class="btn btn--primary" type="button" id="fOk">Lưu</button></div>`);
       const sync = () => { const r = body.querySelector("#fR").value, k = body.querySelector("#fK").value;
         body.querySelector("#fReq").hidden = r !== "requester"; body.querySelector("#fSw").hidden = k !== "store"; body.querySelector("#fDw").hidden = k !== "marketing"; body.querySelector("#fLw").hidden = r !== "ta";
+        const shortName = r === "requester" && k !== "audit", ul = body.querySelector("#fULabel"), ui = body.querySelector("#fU");
+        if (ul) { ul.innerHTML = shortName ? 'Tên đăng nhập <span class="en">· tài khoản dùng chung, vd. dept-mkt (cửa hàng nên tạo bằng nút “Tạo tài khoản cho cửa hàng”)</span>' : 'Email công ty <span class="en">· dùng để đăng nhập</span>'; ui.placeholder = shortName ? "dept-mkt" : "ten.ho@acfc.com.vn"; }
         const pw = body.querySelector("#fP"); if (pw && !pw.dataset.touched) pw.value = randomSecret(r === "requester" && k !== "audit" ? "pin" : "pw"); };
       body.querySelector("#fR").addEventListener("change", sync); body.querySelector("#fK").addEventListener("change", sync);
       const pw = body.querySelector("#fP"); pw && pw.addEventListener("input", () => { pw.dataset.touched = "1"; });
@@ -1728,7 +1730,8 @@
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Bộ phận đăng nhập bằng PIN: [tên, mã, tài khoản] (JSON)",
-    hr_contact: "Liên hệ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)"
+    hr_contact: "Liên hệ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
+    login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"
   };
   function adSettings(el, A, reload) {
     const S = A.data.settings;

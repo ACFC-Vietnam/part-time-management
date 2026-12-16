@@ -139,8 +139,8 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   // ---------- Admin
   console.log("• admin");
   await loginHR("admin", "admin12345"); await page.click('[data-tatab="admin"]'); await page.waitForSelector(".admintable"); await snap("admin-users");
-  await page.click("#uNew"); await page.fill("#fU", "new.ta"); await page.fill("#fN", "New TA"); await page.selectOption("#fR", "ta"); await page.selectOption("#fL", { label: "Nguyen Lan Chi" });
-  const tmp = await page.inputValue("#fP"); await page.click("#fOk"); await page.waitForTimeout(700); ok((await text()).includes("new.ta"), "admin created TA");
+  await page.click("#uNew"); await page.fill("#fU", "new.ta@acfc.com.vn"); await page.fill("#fN", "New TA"); await page.selectOption("#fR", "ta"); await page.selectOption("#fL", { label: "Nguyen Lan Chi" });
+  const tmp = await page.inputValue("#fP"); await page.click("#fOk"); await page.waitForTimeout(700); ok((await text()).includes("new.ta@acfc.com.vn"), "admin created TA with company email");
   await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Chưa có người phụ trách"), "coverage gaps listed"); await snap("admin-resp");
   await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rType", "store"); await page.selectOption("#rBrand", "TOM"); await page.selectOption("#rRegion", "South");
   await page.click("#rAdd"); await page.waitForTimeout(600); ok((await text()).includes("TOM"), "responsibility added");
@@ -150,11 +150,11 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await page.locator("#modalBody").innerText()).includes("Đã tạo 4 tài khoản"), "bulk store accounts"); await page.click("#modalBody [data-close]");
   await logout();
   // new TA: forced change on first login
-  await page.click('[data-group="ta"]'); await page.fill("#fAcc", "new.ta"); await page.fill("#fPw", tmp); await page.click("#loginBtn");
+  await page.click('[data-group="ta"]'); await page.fill("#fAcc", "new.ta@acfc.com.vn"); await page.fill("#fPw", tmp); await page.click("#loginBtn");
   await page.waitForSelector("#pwNew"); await snap("force-change");
   await page.fill("#pwNew", "newpassword1"); await page.fill("#pwNew2", "newpassword1"); await page.click("#pwOk"); await page.waitForSelector(".tabs");
   ok((await text()).includes("Ca cần xếp"), "new TA lands on shifts after change"); await logout();
-  await loginHR("new.ta", "newpassword1"); ok(true, "new password works"); await logout();
+  await loginHR("new.ta@acfc.com.vn", "newpassword1"); ok(true, "new password works"); await logout();
 
   // shared default PIN works for a bulk-created store, then forces a change
   await page.reload(); await page.waitForSelector(".login");
