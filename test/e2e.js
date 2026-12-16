@@ -144,9 +144,22 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Chưa có người phụ trách"), "coverage gaps listed"); await snap("admin-resp");
   await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rType", "store"); await page.selectOption("#rBrand", "TOM"); await page.selectOption("#rRegion", "South");
   await page.click("#rAdd"); await page.waitForTimeout(600); ok((await text()).includes("TOM"), "responsibility added");
-  await page.click('[data-sec="events"]'); await page.waitForSelector(".admintable"); ok((await text()).includes("Super Sale 2026"), "events list");
+  await page.click('[data-sec="events"]'); await page.waitForSelector(".admintable"); ok((await text()).includes("Super Sale 2026"), "events list"); await snap("admin-events");
+  await page.click('[data-sec="reasons"]'); await page.waitForSelector(".admintable"); await snap("admin-reasons");
   await page.click('[data-sec="settings"]'); await page.waitForSelector("[data-set]"); await snap("admin-settings");
-  await page.click('[data-sec="users"]'); await page.waitForSelector("#uStores"); await page.click("#uStores"); await page.click('[name="pinMode"][value="shared"]'); await page.fill("#sharedPin", "246810"); await page.click("#bsGo"); await page.waitForSelector('a[download="store-pins.csv"]');
+  await page.click('[data-sec="sync"]'); await page.waitForSelector(".admintable"); await snap("admin-sync");
+  // bulk import: one TA Lead + one TA with coverage, one bad row first
+  await page.click('[data-sec="users"]'); await page.waitForSelector("#uBulk"); await page.click("#uBulk");
+  await page.fill("#bkText", "Email\tHọ tên\tVai trò\tMiền\tEmail TA Lead\tPhụ trách\nlead.north@acfc.com.vn\tLead North\tTA Lead\tNorth\t\t*\nx@gmail.com\tBad\tTA\tNorth\t\tGAP");
+  await page.waitForTimeout(400); ok(await page.locator("#bkGo").isDisabled() && (await page.locator("#bkPreview").innerText()).includes("không phải email công ty"), "bulk: bad row blocks import");
+  await page.fill("#bkText", "Email\tHọ tên\tVai trò\tMiền\tEmail TA Lead\tPhụ trách\nlead.north@acfc.com.vn\tLead North\tTA Lead\tNorth\t\t*\nduyen.vu@acfc.com.vn\tVu Thi Duyen\tTA\tBắc\tlead.north@acfc.com.vn\tGAP, ODS, AUDIT");
+  await page.waitForTimeout(400); await snap("admin-bulk-preview"); ok((await page.locator("#bkGo").innerText()).includes("Tạo 2"), "bulk: preview ready");
+  await page.click("#bkGo"); await page.waitForSelector('a[download="ta-accounts.csv"]'); ok((await page.locator("#modalBody").innerText()).includes("Đã tạo 2"), "bulk: 2 accounts created");
+  await page.click("#modalBody [data-close]"); await page.waitForSelector("#uBulk");
+  ok((await text()).includes("duyen.vu@acfc.com.vn") && (await text()).includes("Lead North"), "bulk: accounts listed with lead");
+  await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Vu Thi Duyen"), "bulk: coverage rows added");
+  await page.click('[data-sec="users"]'); await page.waitForSelector("#uStores");
+  await page.click("#uStores"); await page.click('[name="pinMode"][value="shared"]'); await page.fill("#sharedPin", "246810"); await page.click("#bsGo"); await page.waitForSelector('a[download="store-pins.csv"]');
   ok((await page.locator("#modalBody").innerText()).includes("Đã tạo 4 tài khoản"), "bulk store accounts"); await page.click("#modalBody [data-close]");
   await logout();
   // new TA: forced change on first login

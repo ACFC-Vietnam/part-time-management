@@ -1558,12 +1558,13 @@
     const P = A.data.profiles, leads = P.filter(p => p.role === "ta_lead" && p.active);
     const rows = P.filter(p => !A.roleF || p.role === A.roleF || (A.roleF === "requester" && p.role === "requester"));
     el.innerHTML = `
-      <div class="tafilters">
+      <div class="toolbar">
         <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
         <button class="btn btn--primary btn--sm" type="button" id="uNew">+ Thêm tài khoản</button>
+        <button class="btn btn--ghost btn--sm" type="button" id="uBulk">Nhập nhiều tài khoản</button>
         <button class="btn btn--ghost btn--sm" type="button" id="uStores">Tạo tài khoản + PIN cho cửa hàng chưa có</button>
       </div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Tài khoản</th><th class="l">Tên</th><th class="l">Vai trò</th><th class="l">Cửa hàng / Bộ phận / Miền</th><th class="l">TA Lead</th><th class="l">Đăng nhập gần nhất</th><th></th></tr></thead>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Tài khoản</th><th class="l">Tên</th><th class="l">Vai trò</th><th class="l">Cửa hàng / Bộ phận / Miền</th><th class="l">TA Lead</th><th class="l">Đăng nhập gần nhất</th><th></th></tr></thead>
         <tbody>${rows.map(p => `<tr class="${p.active ? "" : "is-off"}"><td class="l mono">${esc(p.username)}</td><td class="l">${esc(p.name)}</td>
           <td class="l">${esc(p.role === "requester" ? (p.kind === "store" ? "Cửa hàng" : p.kind === "audit" ? "Audit" : "Marketing") : ROLE_LABEL[p.role])}${p.active ? "" : " · <b>đã khóa</b>"}${p.mustChange ? ' · <span class="hint">chưa đổi MK</span>' : ""}</td>
           <td class="l">${esc(p.store || p.dept || (p.region ? REGION_LABEL[p.region] : ""))}</td><td class="l">${esc(p.lead || "")}</td><td class="l hint">${esc(p.lastLogin || "—")}</td>
@@ -1603,6 +1604,7 @@
       });
     };
     el.querySelector("#uNew").addEventListener("click", () => form(null));
+    el.querySelector("#uBulk").addEventListener("click", () => bulkImport(A, reload));
     el.querySelectorAll("[data-uedit]").forEach(b => b.addEventListener("click", () => form(A.data.profiles.find(p => p.id === b.dataset.uedit))));
     el.querySelectorAll("[data-ureset]").forEach(b => b.addEventListener("click", async () => {
       const p = A.data.profiles.find(x => x.id === b.dataset.ureset), pin = p.role === "requester" && p.kind !== "audit", secret = randomSecret(pin ? "pin" : "pw");
@@ -1648,6 +1650,106 @@
       reload();
     }
   }
+  // ---- Bulk import of personal accounts (paste from Google Sheets: tab-separated)
+  // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; AUDIT, MKT, SPJ)
+  const ROLE_ALIASES = { "admin": "admin", "manager": "manager", "quản lý": "manager", "hrbp": "hrbp", "ta lead": "ta_lead", "ta_lead": "ta_lead", "talead": "ta_lead", "lead": "ta_lead",
+    "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit" };
+  const TYPE_TOKENS = { AUDIT: "audit", MKT: "marketing", MARKETING: "marketing", SPJ: "sale_project", "SALE PROJECT": "sale_project", SALEPROJECT: "sale_project" };
+  function parseBulk(text, A) {
+    const domains = (A.data.settings.login_domains || ["acfc.com.vn"]).map(d => String(d).toLowerCase());
+    const brands = new Set(A.data.brands.map(b => String(b).toUpperCase()));
+    const existing = new Map(A.data.profiles.map(p => [p.username, p]));
+    const lines = text.split(/\r?\n/).map(l => l.replace(/\s+$/, "")).filter(l => l.trim());
+    const rows = [];
+    lines.forEach((line, i) => {
+      const c = line.split("\t").map(x => x.trim());
+      if (i === 0 && !/@/.test(c[0] || "")) return;                       // header row
+      const r = { line: i + 1, email: (c[0] || "").toLowerCase(), name: c[1] || "", roleRaw: c[2] || "", regionRaw: c[3] || "", leadEmail: (c[4] || "").toLowerCase(), coverRaw: c[5] || "", errors: [], cover: [] };
+      const m = /^[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec(r.email);
+      if (!m) r.errors.push("email không hợp lệ"); else if (domains.indexOf(m[1]) < 0) r.errors.push("không phải email công ty");
+      if (!r.name) r.errors.push("thiếu họ tên");
+      const role = ROLE_ALIASES[normTxt(r.roleRaw)] || ROLE_ALIASES[r.roleRaw.toLowerCase()];
+      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, Audit)");
+      r.role = role === "audit" ? "requester" : role; r.kind = role === "audit" ? "audit" : null;
+      const rg = normTxt(r.regionRaw);
+      r.region = /^(north|bac|mien bac|mb)$/.test(rg) ? "North" : /^(south|nam|mien nam|mn)$/.test(rg) ? "South" : "";
+      if (r.regionRaw && !r.region) r.errors.push("miền không rõ (North / South)");
+      if (r.leadEmail && role !== "ta") r.errors.push("chỉ TA mới có TA Lead");
+      r.coverRaw.split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean).forEach(tok => {
+        if (TYPE_TOKENS[tok]) r.cover.push({ type: TYPE_TOKENS[tok], brand: "*" });
+        else if (tok === "*" || tok === "ALL" || tok === "TẤT CẢ") r.cover.push({ type: "store", brand: "*" });
+        else if (brands.has(tok)) r.cover.push({ type: "store", brand: tok });
+        else r.errors.push("brand lạ: " + tok);
+      });
+      if (r.cover.length && ["ta", "ta_lead"].indexOf(role) < 0) r.errors.push("chỉ TA / TA Lead mới có phụ trách");
+      if (r.cover.length && !r.region) r.errors.push("cần miền để gán phụ trách");
+      r.exists = existing.has(r.email);
+      rows.push(r);
+    });
+    const emails = new Set(rows.map(r => r.email));
+    rows.forEach(r => {
+      if (rows.filter(x => x.email === r.email).length > 1) r.errors.push("email bị trùng trong danh sách");
+      if (r.leadEmail && !emails.has(r.leadEmail) && !(existing.get(r.leadEmail) || {}).role === "ta_lead" && !existing.has(r.leadEmail)) r.errors.push("không tìm thấy TA Lead " + r.leadEmail);
+    });
+    return rows;
+  }
+  function bulkImport(A, reload) {
+    let rows = [];
+    const body = openModal(`
+      <h2 class="modal__title" id="modalTitle">Nhập nhiều tài khoản</h2>
+      <p class="hint" style="margin:0 0 8px">Copy từ Google Sheets (giữ nguyên cột) rồi dán vào ô dưới. Dòng tiêu đề có thể giữ lại.</p>
+      <div class="tscroll" style="margin-bottom:8px"><table class="dtable admintable"><thead><tr><th class="l">Email</th><th class="l">Họ tên</th><th class="l">Vai trò</th><th class="l">Miền</th><th class="l">Email TA Lead</th><th class="l">Phụ trách</th></tr></thead>
+        <tbody><tr><td class="l mono">loan.mai@acfc.com.vn</td><td class="l">Mai Hoang Thao Loan</td><td class="l">TA</td><td class="l">South</td><td class="l mono">lead@acfc.com.vn</td><td class="l mono">CS, GAP, ODS</td></tr></tbody></table></div>
+      <p class="hint" style="margin:0 0 8px">Vai trò: TA · TA Lead · HRBP · Manager · Admin · Audit. Phụ trách (chỉ TA / TA Lead, theo miền của người đó): mã brand, <b>*</b> = mọi brand, thêm <b>AUDIT</b> / <b>MKT</b> / <b>SPJ</b> nếu phụ trách loại yêu cầu đó. Mỗi người nhận mật khẩu tạm riêng, phải đổi khi đăng nhập lần đầu.</p>
+      <textarea class="textarea mono" id="bkText" rows="8" placeholder="Dán dữ liệu ở đây…" style="font-size:12.5px"></textarea>
+      <div id="bkPreview" style="margin-top:10px"></div>
+      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Hủy</button><button class="btn btn--primary" type="button" id="bkGo" disabled>Tạo tài khoản</button></div>`, true);
+    const ta = body.querySelector("#bkText"), pv = body.querySelector("#bkPreview"), go = body.querySelector("#bkGo");
+    const draw = () => {
+      rows = parseBulk(ta.value, A);
+      const bad = rows.filter(r => r.errors.length), fresh = rows.filter(r => !r.exists && !r.errors.length);
+      pv.innerHTML = rows.length ? `<div class="tscroll"><table class="dtable admintable"><thead><tr><th class="l">#</th><th class="l">Kiểm tra</th><th class="l">Email</th><th class="l">Họ tên</th><th class="l">Vai trò</th><th class="l">Miền</th><th class="l">TA Lead</th><th class="l">Phụ trách</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td class="l">${r.line}</td><td class="l" style="white-space:normal;min-width:180px">${r.errors.length ? `<span style="color:var(--err)">✕ ${esc(r.errors.join("; "))}</span>` : r.exists ? '<span class="hint">đã có · chỉ thêm phụ trách / TA Lead</span>' : '<span style="color:var(--ok)">✓ tạo mới</span>'}</td><td class="l mono">${esc(r.email)}</td><td class="l">${esc(r.name)}</td><td class="l">${esc(r.role === "requester" ? "Audit" : ROLE_LABEL[r.role] || r.roleRaw)}</td><td class="l">${esc(r.region ? REGION_LABEL[r.region] : "")}</td>
+          <td class="l mono">${esc(r.leadEmail)}</td><td class="l mono">${esc(r.cover.map(c => c.type === "store" ? c.brand : c.type === "audit" ? "AUDIT" : c.type === "marketing" ? "MKT" : "SPJ").join(", "))}</td></tr>`).join("")}
+        </tbody></table></div><p class="hint">${fresh.length} tạo mới · ${rows.filter(r => r.exists && !r.errors.length).length} đã có · ${bad.length} lỗi${bad.length ? " (sửa trong Google Sheets rồi dán lại)" : ""}</p>` : "";
+      go.disabled = !rows.length || bad.length > 0;
+      go.textContent = `Tạo ${fresh.length} tài khoản`;
+    };
+    ta.addEventListener("input", () => { clearTimeout(ta._t); ta._t = setTimeout(draw, 200); });
+    go.addEventListener("click", async () => {
+      busy(go, true, "Đang tạo…");
+      const ids = new Map(A.data.profiles.map(p => [p.username, p.id])), out = [], fails = [];
+      const order = rows.slice().sort((a, b) => (a.role === "ta_lead" ? 0 : 1) - (b.role === "ta_lead" ? 0 : 1));   // leads first
+      let n = 0;
+      for (const r of order) {
+        go.textContent = `Đang tạo ${++n}/${order.length}…`;
+        const leadId = r.leadEmail ? ids.get(r.leadEmail) || "" : "";
+        if (!r.exists) {
+          const pw = randomSecret("pw");
+          const res = await api("admin_user", { payload: { action: "create", username: r.email, password: pw, name: r.name, role: r.role, kind: r.kind, region: r.region, leadId } });
+          if (!res.ok) { fails.push(r.email + ": " + res.error); continue; }
+          ids.set(r.email, res.id); out.push({ email: r.email, name: r.name, role: r.role === "requester" ? "Audit" : ROLE_LABEL[r.role], password: pw });
+        } else if (r.role === "ta" && leadId) {
+          const p = A.data.profiles.find(x => x.username === r.email);
+          const res = await api("admin_profile", { payload: { id: p.id, name: p.name, role: p.role, kind: p.kind, store: p.store, dept: p.dept, region: p.region || r.region, leadId, active: p.active } });
+          if (!res.ok) fails.push(r.email + ": " + res.error);
+        }
+        for (const c of r.cover) {
+          const res = await api("admin_resp_save", { payload: { taId: ids.get(r.email), type: c.type, brand: c.brand, region: r.region } });
+          if (!res.ok) fails.push(r.email + " · " + c.brand + ": " + res.error);
+        }
+      }
+      busy(go, false);
+      const csv = "Email,Ho ten,Vai tro,Mat khau tam\n" + out.map(o => `${o.email},"${o.name}",${o.role},${o.password}`).join("\n");
+      const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+      openModal(`<h2 class="modal__title">Đã tạo ${out.length} tài khoản</h2>
+        ${fails.length ? `<div class="notice notice--err"><span class="notice__icon">!</span><div>${fails.map(esc).join("<br>")}</div></div>` : ""}
+        <p class="hint">Tải file mật khẩu tạm và gửi riêng cho từng người (tin nhắn / email cá nhân). File chỉ hiện 1 lần. Mỗi người phải đổi mật khẩu khi đăng nhập lần đầu.</p>
+        <div class="modal__actions">${out.length ? `<a class="btn btn--primary" href="${url}" download="ta-accounts.csv">Tải ta-accounts.csv</a>` : ""}<button class="btn btn--ghost" data-close>Đóng</button></div>`);
+      reload();
+    });
+  }
+
   function randomSecret(kind) {
     const a = new Uint32Array(4); crypto.getRandomValues(a);
     if (kind === "pin") return String(100000 + (a[0] % 900000));
@@ -1665,13 +1767,13 @@
     el.innerHTML = `
       <p class="hint" style="margin-top:0">Mỗi dòng: <b>TA</b> phụ trách <b>loại yêu cầu × brand × miền</b>. Brand “*” = mọi brand. TA thấy yêu cầu của cả nhóm (cùng TA Lead) nhưng chỉ xếp được dòng của mình; TA Lead xếp được cho cả nhóm.</p>
       ${gaps.length || gapsOther.length ? `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div><b>Chưa có người phụ trách:</b> ${gaps.map(k => esc(k.replace("|", " · "))).join(", ")}${gaps.length && gapsOther.length ? "; " : ""}${gapsOther.map(esc).join(", ")}. Yêu cầu thuộc các nhóm này chỉ Manager/Admin xếp được.</div></div>` : `<div class="notice notice--ok"><span class="notice__icon">✓</span><div>Mọi brand × miền đều đã có TA phụ trách.</div></div>`}
-      <div class="card" style="margin:12px 0"><div class="tafilters" style="margin:0">
+      <div class="card toolbar">
         <select class="select" id="rTa"><option value="">Chọn TA</option>${tas.map(t => `<option value="${t.id}">${esc(t.name)}${t.role === "ta_lead" ? " (Lead)" : ""}</option>`).join("")}</select>
         <select class="select" id="rType">${Object.keys(TYPE_LABEL).map(k => `<option value="${k}">${TYPE_LABEL[k]}</option>`).join("")}</select>
         <select class="select" id="rBrand">${brands.map(b => `<option value="${esc(b)}">${b === "*" ? "* Mọi brand" : esc(b)}</option>`).join("")}</select>
         <select class="select" id="rRegion"><option value="South">Miền Nam</option><option value="North">Miền Bắc</option><option value="*">Cả 2 miền</option></select>
-        <button class="btn btn--primary btn--sm" type="button" id="rAdd">+ Thêm</button></div></div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">TA</th><th class="l">Loại</th><th class="l">Brand</th><th class="l">Miền</th><th></th></tr></thead>
+        <button class="btn btn--primary btn--sm" type="button" id="rAdd">+ Thêm</button></div>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">TA</th><th class="l">Loại</th><th class="l">Brand</th><th class="l">Miền</th><th></th></tr></thead>
         <tbody>${R.map(x => `<tr><td class="l">${esc(x.ta)}</td><td class="l">${esc(TYPE_LABEL[x.type])}</td><td class="l mono">${esc(x.brand)}</td><td class="l">${esc(REGION_LABEL[x.region])}</td>
           <td><button class="linkbtn" data-rdel="${x.id}">Xóa</button></td></tr>`).join("") || `<tr><td class="l hint" colspan="5">Chưa có dòng nào.</td></tr>`}</tbody></table></div>`;
     el.querySelector("#rAdd").addEventListener("click", async () => {
@@ -1685,8 +1787,8 @@
   function adEvents(el, A, reload) {
     const E = A.data.events;
     el.innerHTML = `<p class="hint" style="margin-top:0">Khi sự kiện <b>đang bật</b> và chưa kết thúc, Cửa hàng và Marketing thấy lựa chọn “Sale Project · tên sự kiện”, chỉ đặt được ngày trong khoảng sự kiện.</p>
-      <button class="btn btn--primary btn--sm" type="button" data-ev="">+ Thêm sự kiện</button>
-      <div class="card tscroll" style="margin-top:12px"><table class="dtable admintable"><thead><tr><th class="l">Sự kiện</th><th class="l">Từ</th><th class="l">Đến</th><th class="l">Vị trí</th><th class="l">Trạng thái</th><th></th></tr></thead>
+      <div class="toolbar"><button class="btn btn--primary btn--sm" type="button" data-ev="">+ Thêm sự kiện</button></div>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Sự kiện</th><th class="l">Từ</th><th class="l">Đến</th><th class="l">Vị trí</th><th class="l">Trạng thái</th><th></th></tr></thead>
       <tbody>${E.map(e => `<tr><td class="l"><b>${esc(e.name)}</b></td><td class="l">${dm(e.starts_on)}/${e.starts_on.slice(0, 4)}</td><td class="l">${dm(e.ends_on)}/${e.ends_on.slice(0, 4)}</td><td class="l">${esc(e.position)}</td>
         <td class="l">${e.enabled ? '<span class="badge badge--done">Đang bật</span>' : '<span class="badge badge--past">Tắt</span>'}</td><td><button class="linkbtn" data-ev="${e.id}">Sửa</button></td></tr>`).join("") || `<tr><td class="l hint" colspan="6">Chưa có sự kiện.</td></tr>`}</tbody></table></div>`;
     el.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => {
@@ -1708,8 +1810,8 @@
 
   function adReasons(el, A, reload) {
     const R = A.data.reasons, SC = { store: "Cửa hàng", audit: "Audit", marketing: "Marketing", sale_project: "Sale Project", all: "Tất cả" };
-    el.innerHTML = `<button class="btn btn--primary btn--sm" type="button" data-rs="">+ Thêm lý do</button>
-      <div class="card tscroll" style="margin-top:12px"><table class="dtable admintable"><thead><tr><th class="l">Lý do</th><th class="l">Áp dụng</th><th class="l">Cần ghi chú</th><th class="l">Thứ tự</th><th class="l">Bật</th><th></th></tr></thead>
+    el.innerHTML = `<div class="toolbar"><button class="btn btn--primary btn--sm" type="button" data-rs="">+ Thêm lý do</button></div>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Lý do</th><th class="l">Áp dụng</th><th class="l">Cần ghi chú</th><th class="l">Thứ tự</th><th class="l">Bật</th><th></th></tr></thead>
       <tbody>${R.map(r => `<tr class="${r.active ? "" : "is-off"}"><td class="l">${esc(r.label)}</td><td class="l">${SC[r.scope]}</td><td class="l">${r.note_required ? "✓" : ""}</td><td class="l">${r.sort}</td><td class="l">${r.active ? "✓" : "—"}</td><td><button class="linkbtn" data-rs="${r.id}">Sửa</button></td></tr>`).join("")}</tbody></table></div>`;
     el.querySelectorAll("[data-rs]").forEach(b => b.addEventListener("click", () => {
       const r = R.find(x => String(x.id) === b.dataset.rs) || { label: "", scope: "store", note_required: false, sort: 100, active: true };
@@ -1735,7 +1837,7 @@
   };
   function adSettings(el, A, reload) {
     const S = A.data.settings;
-    el.innerHTML = `<div class="card">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
+    el.innerHTML = `<div class="card pad">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
       <div style="display:flex;gap:8px"><input class="input mono" data-set="${k}" value="${esc(JSON.stringify(S[k] === undefined ? "" : S[k]))}"><button class="btn btn--ghost btn--sm" type="button" data-save="${k}">Lưu</button></div></label>`).join("")}
       <p class="hint">Giá trị theo định dạng JSON: số viết thẳng (2), chữ trong ngoặc kép ("…").</p></div>`;
     el.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
@@ -1748,11 +1850,11 @@
 
   function adSync(el, A, reload) {
     const url = A.data.settings.sync_url || "", runs = A.data.syncRuns;
-    el.innerHTML = `<div class="card"><h2 class="section__title">Đồng bộ ngay</h2>
+    el.innerHTML = `<div class="card pad"><h2 class="section__title">Đồng bộ ngay</h2>
       <p class="hint">Tự động: part-timer + cửa hàng mỗi giờ, sao lưu sang Google Sheet mỗi đêm. Bấm nút khi cần cập nhật ngay.</p>
       ${url ? "" : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>Chưa có <span class="mono">sync_url</span> (Cài đặt). Dán URL /exec của Apps Script đồng bộ vào đó.</div></div>`}
       <div class="cal__quick">${[["people", "Part-timer (PT DB)"], ["stores", "Cửa hàng (RRT Set up)"], ["mirror", "Sao lưu sang Google Sheet"]].map(k => `<button class="btn btn--ghost btn--sm" type="button" data-sync="${k[0]}" ${url ? "" : "disabled"}>↻ ${k[1]}</button>`).join("")}</div></div>
-      <div class="card tscroll" style="margin-top:12px"><table class="dtable admintable"><thead><tr><th class="l">Lúc</th><th class="l">Loại</th><th class="l">Bởi</th><th class="l">Kết quả</th></tr></thead>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Lúc</th><th class="l">Loại</th><th class="l">Bởi</th><th class="l">Kết quả</th></tr></thead>
       <tbody>${runs.map(r => `<tr><td class="l">${esc(new Date(r.started_at).toLocaleString("vi-VN"))}</td><td class="l">${esc(r.kind)}</td><td class="l">${esc(r.requested_by || "tự động")}</td>
         <td class="l">${r.ok === null ? SPIN + " đang chạy" : r.ok ? "✓ " + esc(r.message || "") : '<span style="color:var(--err)">✕ ' + esc(r.message || "") + "</span>"}</td></tr>`).join("") || `<tr><td class="l hint" colspan="4">Chưa chạy lần nào.</td></tr>`}</tbody></table></div>`;
     el.querySelectorAll("[data-sync]").forEach(b => b.addEventListener("click", async ev => {

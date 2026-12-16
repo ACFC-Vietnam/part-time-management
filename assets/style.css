@@ -451,3 +451,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .req__code { word-break: normal; overflow-wrap: anywhere; }
 @media (min-width: 900px) { .kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* ---- spacing system for admin / data screens (2.0) ---- */
+.pad { padding: 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+.card.toolbar { padding: 12px; }
+.toolbar > .select, .toolbar > .input { flex: 1 1 170px; width: auto; min-width: 0; }
+.toolbar > .btn { flex: 0 0 auto; min-height: 44px; }
+.tablecard { margin: 0 0 14px; padding: 0; overflow-x: auto; }
+.tablecard .dtable th, .tablecard .dtable td { padding: 11px 12px; }
+.tablecard .dtable th:first-child, .tablecard .dtable td:first-child { padding-left: 16px; }
+.tablecard .dtable th:last-child, .tablecard .dtable td:last-child { padding-right: 16px; }
+.tablecard .dtable thead th { background: #FAF7F5; font-size: 12.5px; color: var(--ink-2); }
+.tablecard .dtable tbody tr:last-child td { border-bottom: 0; }
+.tablecard .dtable td.hint, .tablecard .dtable td .hint { font-size: 13px; }
+.tafilters .check, .toolbar .check { margin: 0; white-space: nowrap; }
+.pad > .field:last-of-type { margin-bottom: 8px; }
+@media (max-width: 640px) { .toolbar > .btn { flex: 1 1 auto; } }
+.card.pad { margin-bottom: 14px; }
