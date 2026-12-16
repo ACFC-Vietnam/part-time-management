@@ -1,0 +1,212 @@
+// Scenario tests for the PTR 2.0 database rules. Run: node db.test.js  (local Postgres on /tmp:5499, db "ptr")
+const { Client } = require("pg");
+const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" });
+let pass = 0, fail = 0;
+const ok = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log("  ✗", name, extra !== undefined ? JSON.stringify(extra).slice(0, 400) : ""); } };
+const U = {};
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+let TODAY;
+const D = n => { const x = new Date(TODAY); x.setDate(x.getDate() + n); return iso(x); };
+
+async function as(user, fn, args = []) {
+  await db.query("begin");
+  try {
+    if (user === "anon") await db.query("set local role anon");
+    else { await db.query("set local role authenticated"); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [U[user]]); }
+    const ph = args.map((_, i) => "$" + (i + 1)).join(",");
+    const r = await db.query(`select public.${fn}(${ph}) as r`, args);
+    await db.query("commit");
+    return r.rows[0].r;
+  } catch (e) { await db.query("rollback"); return { ok: false, error: e.message }; }
+}
+async function sqlAs(user, sql) {
+  await db.query("begin");
+  try { await db.query("set local role authenticated"); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [U[user]]);
+    const r = await db.query(sql); await db.query("commit"); return r.rows; }
+  catch (e) { await db.query("rollback"); return { error: e.message }; }
+}
+
+async function seed() {
+  await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox restart identity cascade; delete from auth.users; update public.settings set value = '2' where key = 'urgent_days';`);
+  await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, login) values
+    ('OWNDAYS SAIGON CENTER HCM','ODS','OWNDAYS','Hồ Chí Minh','South','SGCMAL','store-ods-sgc'),
+    ('NIKE SAIGON CENTER HCM','NIK','NIKE','Hồ Chí Minh','South','SGCMAL','store-nik-sgc'),
+    ('OWNDAYS PARC MALL HCM','ODS','OWNDAYS','Hồ Chí Minh','South','PRCMAL','store-ods-prc'),
+    ('GAP VCC BA TRIEU HAN','GAP','GAP','Hà Nội','North','VCCBTR','store-gap-btr'),
+    ('MANGO GOLD COAST KHO','MNG','MANGO','Khánh Hòa','South','GLDCST','store-mng-gc'),
+    ('OLD STORE CLOSED HCM','ODS','OWNDAYS','Hồ Chí Minh','South','X','store-old')`);
+  await db.query(`update public.stores set status='Closed' where name='OLD STORE CLOSED HCM'`);
+  await db.query(`insert into public.people (msnv, full_name, city, region, phone, cccd_last4) values
+    ('800101','NGUYEN VAN A','Hồ Chí Minh','South','0901000001','1234'), ('800102','TRAN THI B','Hồ Chí Minh','South','0901000002','2345'),
+    ('800103','LE VAN C','Hà Nội','North','0901000003','3456'), ('800104','PHAM THI D','Hồ Chí Minh','South','0901000004','4567')`);
+  const users = [
+    ["admin", "admin", null, null, null], ["mgr", "manager", null, null, null], ["hrbp", "hrbp", null, null, null],
+    ["lead", "ta_lead", null, null, null], ["ta1", "ta", null, null, "lead"], ["ta2", "ta", null, null, "lead"], ["ta3", "ta", null, null, null],
+    ["st_ods", "requester", "store", "OWNDAYS SAIGON CENTER HCM", null], ["st_nik", "requester", "store", "NIKE SAIGON CENTER HCM", null],
+    ["aud", "requester", "audit", null, null], ["mkt", "requester", "marketing", null, null]];
+  for (const [u, role, kind, store, lead] of users) {
+    const r = await db.query("insert into auth.users (email) values ($1) returning id", [u + "@pt.acfc.internal"]); U[u] = r.rows[0].id;
+    await db.query(`insert into public.profiles (id, username, display_name, role, requester_kind, store_id, dept_code, lead_id, must_change_pw)
+      values ($1,$2,$3,$4,$5,(select id from public.stores where name=$6),$7,$8,false)`,
+      [U[u], u.replace("_", "-"), "User " + u, role, kind, store, kind === "marketing" ? "MKT" : null, lead ? U[lead] : null]);
+  }
+  await db.query(`insert into public.responsibilities (ta_id, ticket_type, brand_code, region) values
+    ($1,'store','ODS','South'), ($1,'audit','*','South'), ($2,'store','GAP','North'), ($2,'marketing','*','*'), ($3,'store','NIK','South'), ($2,'sale_project','*','*')`, [U.ta1, U.ta2, U.ta3]);
+  await db.query(`insert into public.events (name, starts_on, ends_on, enabled) values ('Super Sale 2026', current_date + 3, current_date + 10, false)`);
+}
+
+(async () => {
+  await db.connect();
+  TODAY = new Date((await db.query("select (now() at time zone 'Asia/Ho_Chi_Minh')::date::text d")).rows[0].d + "T00:00:00");
+  await seed();
+  let r, t1, t2;
+
+  console.log("• access before login / meta");
+  r = await as("anon", "pt_public_meta"); ok(r.ok && r.stores.length === 5, "public meta lists open stores only", r.stores && r.stores.length);
+  r = await as("anon", "pt_meta"); ok(!r.ok, "anon cannot read meta");
+  r = await as("st_ods", "pt_meta"); ok(r.ok && r.firstDate === D(1) && r.reasons.length >= 5, "meta for store", r.firstDate);
+  r = await as("st_ods", "pt_session"); ok(r.ok && r.session.role === "store" && r.session.store === "OWNDAYS SAIGON CENTER HCM", "store session", r);
+  r = await sqlAs("st_ods", "select * from public.tickets"); ok(r.error && /permission/.test(r.error), "no direct table read", r);
+  r = await sqlAs("st_ods", "select username from public.profiles"); ok(r.length === 1, "profiles: self only", r);
+
+  console.log("• requests");
+  const base = { start: "09:00", end: "17:00", reason: "Thiếu nhân sự (nghỉ phép, nghỉ việc)", note: "" };
+  r = await as("st_ods", "pt_submit", [{ ...base, days: { [D(0)]: 1 } }]); ok(!r.ok && /ngày mai/.test(r.error), "today blocked", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, days: { [D(-2)]: 1 } }]); ok(!r.ok && /ngày mai/.test(r.error), "backdate blocked", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, days: { [D(1)]: 1, [D(5)]: 2 } }]); ok(!r.ok && /lý do gấp/.test(r.error), "urgent needs reason", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, reason: "Khác", days: { [D(5)]: 1 } }]); ok(!r.ok && /ghi chú/.test(r.error), "reason needs note", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, reason: "Kiểm kê định kỳ", days: { [D(5)]: 1 } }]); ok(!r.ok, "audit reason not for store", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, days: { [D(5)]: 11 } }]); ok(!r.ok && /Tối đa 10/.test(r.error), "max headcount", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, urgentReason: "Nhân viên nghỉ đột xuất", days: { [D(1)]: 1, [D(5)]: 2, [D(6)]: 2 } }]);
+  ok(r.ok && r.urgentDays.length === 1 && r.slots === 5 && /^PT\d{4}-\d{5}$/.test(r.code), "store submit with urgent day", r); t1 = r.id;
+  r = await as("st_ods", "pt_submit", [{ ...base, start: "18:00", end: "02:00", days: { [D(7)]: 1 } }]); ok(r.ok, "overnight shift submit", r); t2 = r.id;
+  r = await as("hrbp", "pt_inbox"); ok(r.unread === 2 && /GẤP/.test(r.items[1].message), "HRBP inbox gets submissions", r);
+  r = await as("hrbp", "pt_counts"); ok(r.pending === 2 && r.pendingUrgent === 1, "HRBP counts", r);
+  r = await as("st_nik", "pt_list"); ok(r.ok && r.requests.length === 0, "other store sees nothing");
+  r = await as("st_ods", "pt_list"); ok(r.requests.length === 2 && r.requests[0].state === "pending", "own list", r.requests && r.requests.map(x => x.state));
+  r = await as("st_ods", "pt_decide", [t1, true, null]); ok(!r.ok && /HRBP/.test(r.error), "store can't approve");
+  r = await as("ta1", "pt_decide", [t1, true, null]); ok(!r.ok, "TA can't approve");
+
+  console.log("• approval");
+  r = await as("hrbp", "pt_decide", [t2, false, ""]); ok(!r.ok && /lý do từ chối/.test(r.error), "reject needs reason");
+  r = await as("hrbp", "pt_decide", [t2, false, "Không đủ ngân sách ca đêm"]); ok(r.ok && r.status === "rejected", "reject", r);
+  r = await as("st_ods", "pt_inbox"); ok(r.unread === 1 && r.items[0].action === "rejected", "requester told of reject", r);
+  r = await as("hrbp", "pt_decide", [t2, true, null]); ok(!r.ok && /đã được xử lý/.test(r.error), "can't decide twice");
+  r = await as("hrbp", "pt_decide", [t1, true, "OK"]); ok(r.ok && r.slots === 5, "approve creates 5 slots", r);
+  r = await as("ta1", "pt_inbox"); ok(r.unread === 1 && r.items[0].action === "approved", "TA told of approval", r);
+  r = await as("lead", "pt_inbox"); ok(r.unread === 1, "TA Lead told too", r);
+  r = await as("ta3", "pt_inbox"); ok(r.unread === 0, "other-team TA not told", r);
+
+  console.log("• TA visibility + assignment");
+  r = await as("ta1", "pt_ta_shifts"); ok(r.shifts.length === 1 && r.shifts[0].mine === true && r.shifts[0].urgent === true, "TA1 sees + owns", r.shifts);
+  r = await as("ta2", "pt_ta_shifts"); ok(r.shifts.length === 1 && r.shifts[0].mine === false, "team-mate sees, can't assign", r.shifts && r.shifts.map(x => x.mine));
+  r = await as("ta3", "pt_ta_shifts"); ok(r.shifts.length === 0, "other team sees nothing");
+  r = await as("hrbp", "pt_ta_shifts"); ok(r.shifts.length === 1 && r.shifts[0].mine === false, "HRBP sees all, can't assign");
+  r = await as("st_ods", "pt_ta_shifts"); ok(!r.ok, "store can't use TA view");
+  r = await as("ta2", "pt_ta_save", [t1, "800101", [D(5)], []]); ok(!r.ok && /phạm vi/.test(r.error), "team-mate blocked", r);
+  r = await as("hrbp", "pt_ta_save", [t1, "800101", [D(5)], []]); ok(!r.ok, "HRBP can't assign");
+  r = await as("ta1", "pt_ta_save", [t1, "800101", [D(1), D(5), D(6)], []]); ok(r.ok && r.added.length === 3, "TA1 assigns 3 days", r);
+  r = await as("ta1", "pt_ta_save", [t1, "800101", [D(5)], []]); ok(r.fails[D(5)] === "Đã xếp người này", "same person twice", r);
+  r = await as("lead", "pt_ta_save", [t1, "800102", [D(5)], []]); ok(r.ok && r.added.length === 1, "lead assigns", r);
+  r = await as("lead", "pt_ta_save", [t1, "800103", [D(5)], []]); ok(r.fails[D(5)] === "Hết slot", "no slot left", r);
+  r = await as("mgr", "pt_ta_save", [t1, "800104", [D(6)], []]); ok(r.ok && r.added.length === 1, "manager assigns", r);
+  r = await as("st_ods", "pt_list"); const st = r.status[r.requests.find(x => x.id === t1).code + "|" + D(5)];
+  ok(st.filled === 2 && st.open === 0 && st.names.length === 2, "store sees names + filled", st);
+  r = await as("st_ods", "pt_inbox"); ok(r.items.some(i => i.action === "assigned"), "store told of assignment");
+
+  console.log("• overlap check");
+  let t3 = (await as("st_nik", "pt_submit", [{ ...base, start: "16:00", end: "22:00", days: { [D(5)]: 1 } }])).id;
+  await as("hrbp", "pt_decide", [t3, true, null]);
+  r = await as("ta3", "pt_ta_save", [t3, "800101", [D(5)], []]); ok(r.fails[D(5)] && /Trùng ca/.test(r.fails[D(5)]), "overlap refused", r);
+  let t4 = (await as("st_nik", "pt_submit", [{ ...base, start: "22:00", end: "06:00", days: { [D(4)]: 1 } }])).id;
+  await as("hrbp", "pt_decide", [t4, true, null]);
+  r = await as("ta3", "pt_ta_save", [t4, "800101", [D(4)], []]); ok(r.ok && r.added.length === 1, "night before 09:00 shift ends 06:00 → no clash", r);
+  let t5 = (await as("st_nik", "pt_submit", [{ ...base, start: "23:00", end: "10:00", days: { [D(4)]: 1 } }])).id;
+  await as("hrbp", "pt_decide", [t5, true, null]);
+  r = await as("ta3", "pt_ta_save", [t5, "800102", [D(4)], []]); ok(r.ok, "other person ok", r);
+  r = await as("ta1", "pt_ta_save", [t1, "800102", [D(6)], []]); // 800102 works 23:00 D4 → 10:00 D5; t1 D6 09-17 no clash
+  ok(r.ok && !/Trùng/.test(r.fails[D(6)] || ""), "no clash next-next day (slot already full is fine)", r);
+  let t6 = (await as("st_ods", "pt_submit", [{ ...base, start: "08:00", end: "12:00", days: { [D(5)]: 1 } }])).id;
+  await as("hrbp", "pt_decide", [t6, true, null]);
+  r = await as("ta1", "pt_ta_save", [t6, "800104", [D(5)], []]); ok(r.ok, "800104 free on D5", r);
+  r = await as("ta3", "pt_ta_save", [t5, "800104", [D(4)], []]); ok(r.fails[D(4)] && /Trùng ca/.test(r.fails[D(4)]), "overnight into next morning clashes", r);
+
+  console.log("• reduce / cancel");
+  r = await as("st_ods", "pt_change", [t1, { [D(5)]: 1 }, "Bớt người"]); ok(!r.ok && r.filledConflict && r.filledConflict[0] === D(5), "requester can't go below filled", r);
+  r = await as("st_ods", "pt_change", [t1, { [D(5)]: 3 }, "Thêm"]); ok(!r.ok && /tạo yêu cầu mới/.test(r.error), "increase refused");
+  r = await as("st_ods", "pt_change", [t1, { [D(6)]: 2 }, ""]); ok(!r.ok && /lý do/.test(r.error), "reduce needs reason");
+  await as("hrbp", "pt_inbox_read", [null]); await as("ta1", "pt_inbox_read", [null]);
+  r = await as("st_nik", "pt_change", [t1, { [D(6)]: 1 }, "x"]); ok(!r.ok, "other store can't change");
+  // D6 has 2 filled (800101, 800104?) — check open first
+  r = await as("st_ods", "pt_list"); const s6 = r.status[r.requests.find(x => x.id === t1).code + "|" + D(6)];
+  ok(s6.filled === 2, "D6 has 2 filled (800101 + 800104)", s6);
+  r = await as("hrbp", "pt_change", [t1, { [D(6)]: 1 }, "Cửa hàng báo giảm qua email"]); ok(r.ok && r.stats.released === 1, "HRBP reduces filled day, releases one", r);
+  r = await as("ta1", "pt_inbox"); ok(r.unread === 1 && r.items[0].action === "reduced", "TA alerted of reduction", r.items && r.items[0]);
+  r = await as("st_ods", "pt_inbox"); ok(r.items[0].action === "reduced", "store alerted when HRBP reduces");
+  r = await as("st_ods", "pt_cancel", [t6, "Không cần nữa"]); ok(!r.ok && r.filledConflict, "store can't cancel filled ticket", r);
+  r = await as("hrbp", "pt_cancel", [t6, "Đóng ca"]); ok(r.ok && r.cancelledAll, "HRBP cancels filled ticket", r);
+  let t7 = (await as("st_ods", "pt_submit", [{ ...base, days: { [D(9)]: 2 } }])).id;
+  r = await as("st_ods", "pt_cancel", [t7, "Đặt nhầm"]); ok(r.ok && r.cancelledAll, "cancel pending ticket", r);
+  r = await as("st_ods", "pt_list"); ok(r.requests.find(x => x.id === t7).state === "cancelled", "pending → cancelled");
+  r = await as("hrbp", "pt_decide", [t7, true, null]); ok(!r.ok, "can't approve cancelled");
+
+  console.log("• audit pool");
+  const ab = { start: "08:00", end: "22:00", reason: "Kiểm kê định kỳ", note: "" };
+  r = await as("aud", "pt_submit", [{ ...ab, stores: ["OWNDAYS PARC MALL HCM", "GAP VCC BA TRIEU HAN"], days: { [D(8)]: 3 } }]); ok(!r.ok && /tách/.test(r.error), "mixed regions refused", r);
+  r = await as("aud", "pt_submit", [{ ...ab, stores: ["OWNDAYS PARC MALL HCM", "NIKE SAIGON CENTER HCM"], days: { [D(8)]: 3 } }]); ok(r.ok && r.slots === 3 && r.stores.length === 2, "audit pool = 3 people total", r);
+  const ta = r.id; await as("hrbp", "pt_decide", [ta, true, null]);
+  r = await as("ta1", "pt_ta_shifts"); const pool = r.shifts.find(x => x.id === ta);
+  ok(pool && pool.store === "AUDIT POOL Hồ Chí Minh" && pool.stores.length === 2 && pool.mine, "pool shown + owned by audit TA", pool);
+  r = await as("aud", "pt_submit", [{ ...ab, stores: ["OWNDAYS PARC MALL HCM", "MANGO GOLD COAST KHO"], days: { [D(8)]: 1 } }]); ok(r.ok, "multi-city same region", r);
+  r = await as("aud", "pt_list"); ok(r.requests[0].store === "AUDIT POOL miền Nam", "multi-city label", r.requests[0].store);
+
+  console.log("• marketing + sale project");
+  r = await as("mkt", "pt_submit", [{ ...base, reason: "Sự kiện / Activation / Booth", store: "GAP VCC BA TRIEU HAN", days: { [D(9)]: 2 } }]);
+  ok(r.ok, "marketing submit", r); const tm = r.id; await as("hrbp", "pt_decide", [tm, true, null]);
+  r = await as("ta2", "pt_ta_shifts"); ok(r.shifts.find(x => x.id === tm && x.mine && x.position === "Event Staff"), "marketing → ta2, Event Staff");
+  r = await as("mkt", "pt_submit", [{ ...base, reason: "Sự kiện / Activation / Booth", store: "OLD STORE CLOSED HCM", days: { [D(9)]: 2 } }]); ok(!r.ok && /đóng cửa/.test(r.error), "closed store refused", r);
+  const ev = (await db.query("select id from public.events limit 1")).rows[0].id;
+  const sp = { ...base, type: "sale_project", eventId: ev, reason: "Sale Project (sự kiện bán hàng)" };
+  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(!r.ok && /chưa mở/.test(r.error), "event off", r);
+  await db.query("update public.events set enabled = true");
+  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(11)]: 1 } }]); ok(!r.ok && /ngoài thời gian/.test(r.error), "outside event dates", r);
+  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(r.ok, "sale project submit", r);
+  r = await as("aud", "pt_submit", [{ ...sp, stores: ["OWNDAYS PARC MALL HCM"], days: { [D(4)]: 1 } }]); ok(!r.ok, "audit can't sale project");
+
+  console.log("• HRBP backdate");
+  r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", days: { [D(-3)]: 1 } }]); ok(!r.ok && /email/.test(r.error), "backdate needs email ref", r);
+  r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", backdateRef: "Email 12/12 – Store ODS SGC", days: { [D(-3)]: 1, [D(0)]: 1 } }]);
+  ok(r.ok && r.status === "approved" && r.slots === 2, "backdate straight to TA", r);
+  r = await as("st_ods", "pt_hr_backdate", [{ ...base, requester: "st-ods", backdateRef: "x", days: { [D(-3)]: 1 } }]); ok(!r.ok, "store can't backdate");
+
+  console.log("• expiry");
+  let te = (await as("st_ods", "pt_submit", [{ ...base, days: { [D(3)]: 1 } }])).id;
+  await db.query("update public.ticket_days set work_date = work_date - 10 where ticket_id = $1", [te]);
+  r = (await db.query("select private.expire_pending() n")).rows[0].n; ok(r === 1, "expire job", r);
+  r = await as("st_ods", "pt_list"); ok(r.requests.find(x => x.id === te).state === "expired", "ticket expired");
+  r = await as("st_ods", "pt_inbox"); ok(r.items[0].action === "expired", "requester told of expiry");
+
+  console.log("• dashboard + counts");
+  r = await as("hrbp", "pt_dash"); ok(r.ok && r.rows.length > 5 && r.types.includes("audit") && r.rows[0].length === 11, "dash for HRBP", r.rows && r.rows[0]);
+  r = await as("ta3", "pt_dash"); ok(r.ok && r.stores.every(s => /NIKE/.test(s)), "TA3 dash scoped to own team", r.stores);
+  r = await as("st_ods", "pt_dash"); ok(!r.ok, "store has no dashboard");
+  r = await as("ta1", "pt_counts"); ok(r.ok && r.toAssign >= 1, "TA counts", r);
+
+  console.log("• admin");
+  r = await as("hrbp", "pt_admin_data"); ok(!r.ok, "non-admin denied");
+  r = await as("admin", "pt_admin_data"); ok(r.ok && r.profiles.length === 11 && r.responsibilities.length === 6, "admin data", r.profiles && r.profiles.length);
+  r = await as("admin", "pt_admin_resp_save", [{ taId: U.ta3, type: "store", brand: "mng", region: "South" }]); ok(r.ok, "add responsibility", r);
+  r = await as("ta3", "pt_ta_shifts"); ok(r.ok, "ta3 still fine");
+  r = await as("admin", "pt_admin_profile_save", [{ id: U.admin, role: "hrbp" }]); ok(!r.ok, "can't demote self");
+  r = await as("admin", "pt_admin_profile_save", [{ id: U.ta3, role: "ta", leadId: U.lead, active: true }]); ok(r.ok, "move ta3 into team");
+  r = await as("ta1", "pt_ta_shifts"); ok(r.shifts.some(x => x.store === "NIKE SAIGON CENTER HCM" && !x.mine), "team view now includes ta3's NIKE shifts");
+  r = await as("admin", "pt_admin_profile_save", [{ id: U.ta2, role: "ta", active: false }]); ok(r.ok, "deactivate ta2");
+  r = await as("ta2", "pt_meta"); ok(!r.ok && /khóa/.test(r.error), "inactive user blocked", r);
+  r = await as("admin", "pt_admin_setting_save", ["urgent_days", 3]); ok(r.ok, "setting save");
+  r = await as("st_ods", "pt_meta"); ok(r.urgentDays === 3, "setting applied");
+  r = await as("st_ods", "pt_password_changed"); ok(r.ok, "password changed flag");
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  await db.end(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

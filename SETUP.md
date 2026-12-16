@@ -1,0 +1,119 @@
+# ACFC Part-time Request 2.0 – setup and go-live runbook
+
+_Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, approval, TA, dashboard) · Attendance + payroll early Feb 2027_
+
+## What is in this package
+| Folder | What it is |
+|---|---|
+| `index.html`, `config.js`, `assets/` | The website (repo root = GitHub Pages). It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0005`). |
+| `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
+| `apps-script/` | Google-side sync: stores + part-timers hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
+| `test/` | Local test kit: 95 database scenarios, 9 import/mirror checks, and a 39-step browser walkthrough per device. |
+
+## Where data lives
+- **Supabase (Singapore, free plan):** stores, part-timers (MSNV, name, city, phone, **last 4 of CCCD only**), accounts, tickets, slots, assignments, inbox.
+- **Google:** full CCCD, bank info and addresses (PT DB), plus the **Mirror** spreadsheet, which is rebuilt every night. The mirror is the backup and the Vertical-style export for Pivot/Looker/Finance and the Timesheet Calculator. Share it with HR / C&B only.
+- **Website:** holds no secrets. The publishable key is public by design. Every action is checked inside the database (role, team, ownership).
+
+---
+
+## Step 1 — Supabase account (Luan, ~10 min)
+1. Sign up at supabase.com with **hrcommunication@acfc.com.vn** and create a free organization named "ACFC".
+2. In Claude, reconnect the Supabase connector to that account.
+3. Tell Claude when this is done. Claude then:
+   - creates the project `acfc-parttime` in **ap-southeast-1 (Singapore)** (done 16/12: project `acfc-parttime`, ref `niesdumezpqmfmdzxejw`)
+   - applies migrations `0001`–`0005` (and `0003` for the daily expiry job)
+   - deploys `admin-users`
+   - runs the security advisor and fills `site/config.js`
+4. In the Supabase dashboard, open **Authentication ▸ Sign In / Providers** and turn **off** "Allow new users to sign up". Accounts are created only from the Admin page.
+5. Create the first Admin:
+   - Open **Authentication ▸ Users ▸ Add user ▸ Create new user**.
+   - Email `luan.le@pt.acfc.internal`, a strong password, tick **Auto confirm**.
+   - Claude then adds the Admin profile with one SQL line.
+   - From then on, all accounts are made in the site (Admin ▸ Tài khoản).
+
+> **Free-plan notes:**
+> - The project pauses after 7 days with no use. Daily use and the hourly sync keep it awake.
+> - The free plan has no automatic backups, so the nightly mirror is the backup.
+> - Usage is well under the 500 MB database limit (estimate: < 100 MB per year).
+
+## Step 2 — Apps Script sync (Luan, ~15 min)
+1. Go to script.google.com ▸ **New project** as the account that can open RRT, Master File Setup and the PT DB. Name it "PTR 2.0 Sync".
+2. Paste `apps-script/PtrSync.gs`. Under Project Settings, tick "Show appsscript.json" and paste `apps-script/appsscript.json`.
+3. Under **Project Settings ▸ Script properties**, add:
+   - `SUPABASE_URL` = `https://<ref>.supabase.co`
+   - `SUPABASE_SECRET` = the **secret** key (Settings ▸ API Keys). Never put it in the website.
+4. Run `ptrSetup` once and authorize. It creates the Mirror spreadsheet and the hourly + nightly triggers.
+5. Run `syncHourly` once. Check that Admin ▸ Đồng bộ shows two ✓ lines with store and people counts.
+   - People should be about 1,000+ verified, as in Phase 1.0.
+   - If the verified count looks wrong, adjust `PTR.VERIFIED` at the top of the script.
+6. **Deploy ▸ New deployment ▸ Web app**: Execute as **Me**, access **Anyone**. Paste the `/exec` URL into Admin ▸ Cài đặt ▸ `sync_url`. This enables the Đồng bộ ngay buttons.
+
+## Step 3 — accounts and responsibilities (Luan / Admin, ~30 min)
+1. Admin ▸ Tài khoản ▸ **+ Thêm tài khoản** for:
+   - HRBP, Manager, TA Leads
+   - TAs, with their TA Lead set
+   - Finance/Audit accounts
+   - **`dept-mkt`** (Marketing, PIN)
+   - Each gets a temporary password and must change it at first login.
+2. Admin ▸ Tài khoản ▸ **Tạo tài khoản + PIN cho cửa hàng chưa có**. Download `store-pins.csv` (it is shown once) and send each store its PIN privately.
+3. Admin ▸ **Ai phụ trách gì**:
+   - Add rows request type × brand × region → TA. The Master V:X table is the starting point; Claude can pre-fill it once the TA accounts exist.
+   - The page warns about any brand × region with no owner.
+4. Admin ▸ **Sale Project**: add "Super Sale …" events when needed (off by default).
+
+## Step 4 — website on GitHub Pages (Claude, once Luan says go)
+1. Repo **`ACFC-Vietnam/part-time-management`** (public). The website files sit at the repo root, with `config.js` filled.
+2. Settings ▸ Pages ▸ Deploy from branch `main`, folder `/` (root). The site URL becomes `https://acfc-vietnam.github.io/part-time-management/`.
+3. Claude needs push access to the repo in this chat. Claude pushes only after Luan says go.
+
+## Step 5 — cut-over (31/12 → 01/01)
+| When | What |
+|---|---|
+| 16–20/12 | Steps 1–4, then a test with real accounts (HRBP + 1 TA + 2 stores). |
+| 21–27/12 | UAT with HRBP / TA. Fix list. Role guide PDF from the live screens. |
+| 28–30/12 | Training, then store PINs go out with the guide. |
+| **31/12 evening** | RRT Request Form frozen for dates ≥ 01/01. In Apps Script: run `importDryRun`, check the counts, then run `importFromRRT`. December stays on RRT and the old scripts. |
+| **01/01** | Go-live. The RRT sheet is read-only history for January onward. |
+| 01–07/01 | Soft launch: the RRT December flow stays as a safety net. |
+
+**Timesheet Calculator fallback:** in `RosterSync.gs`, point the source ID to the **Mirror** spreadsheet. It uses the same tab name `[Master] Request Part-time - Vertical`, header row 4 and the same A–V columns, so January can still be built the old way if the February phase slips.
+
+---
+
+## Rules built in (decided 15/12)
+- **Requests:**
+  - Requests start from **tomorrow**.
+  - **Urgent** = D+1 or D+2: orange warning, urgent reason required, "GẤP" badge sorted first, and a "% gấp" figure on the Dashboard.
+  - Earlier dates: HRBP enters them in **Nhập bù** with an email reference, and they go straight to TA.
+- **Approval:**
+  - Any HRBP accepts or rejects the whole ticket. A reject needs a reason.
+  - Pending days expire when their date passes.
+  - The ticket expires when no future days are left. The daily job runs at 00:05.
+- **Changes:** more headcount = a new ticket.
+  - Requesters can reduce or cancel with a reason, but **not below the filled count**.
+  - HRBP, Manager and Admin can reduce or cancel with a reason. This **releases** the people already assigned.
+  - HRBP and the responsible TAs get an inbox alert.
+- **Audit:** a **pool** of N people per day across up to 30 stores, **one region per ticket**, labelled "AUDIT POOL <city>".
+- **Marketing:** Event Staff, one store per ticket (brand + city filter).
+- **Sale Project:** only during an enabled event, with dates inside the event.
+- **Roles:**
+
+  | Role | Sees | Can do |
+  |---|---|---|
+  | Admin | everything | everything, plus Admin |
+  | Manager | everything | assigns |
+  | HRBP | everything | approves/rejects, enters backdates, reduces/cancels — no assigning |
+  | TA Lead | their team's scope | assigns for the team |
+  | TA | the team's scope | assigns own rows only |
+  | Requester | own tickets | creates, reduces, cancels |
+
+- **Assignment checks:** a person can't overlap another shift (overnight shifts included), can't be added twice, and can't take a slot that is already full.
+- **Passwords:** self-serve **Đổi mật khẩu / PIN**. A change is forced at first login and after an Admin reset. PINs are 6 digits; HR passwords are at least 8 characters.
+- **Notifications:** in-site only (bell + Việc cần làm), refreshed every 60 s. No email yet.
+
+## Known limits / next
+- The Edge Function and Apps Script were checked for syntax and tested through a local stand-in, not yet on live Supabase/Google. They are verified at Step 1–2.
+- Brute-force protection on 6-digit PINs relies on Supabase Auth rate limits. Store PINs should be changed if they leak.
+- February phase: scan upload + attendance per slot (store machine first, then same-mall fallback; audit pool = any listed store), Ops verify, payroll export built on the Google side (bank info stays in Google).
