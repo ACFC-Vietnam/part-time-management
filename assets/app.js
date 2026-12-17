@@ -771,6 +771,7 @@
       <div class="req__top"><div><div class="req__time">${shiftLabel(r.start, r.end)}${r.urgent ? ' <span class="urgtag">GẤP</span>' : ""}${r.backdate ? ' <span class="badge badge--back">Nhập bù</span>' : ""}</div>
         <div class="req__code">${esc(r.code)}${r.event ? " · Sale Project " + esc(r.event) : ""}${hr ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
+      ${hr ? ftChipHTML(r) : ""}
       ${r.state === "rejected" ? `<div class="notice notice--err"><span class="notice__icon">✕</span><div>${esc(r.decidedBy || "HRBP")} từ chối: ${esc(r.decisionNote || "")}</div></div>` : ""}
       ${r.state === "cancelled" && r.cancelReason ? `<div class="hint">Lý do hủy: ${esc(r.cancelReason)}</div>` : ""}
       ${r.state === "approved" && v.up.length ? `<div>
@@ -794,11 +795,48 @@
     view.querySelectorAll("[data-cancelall]").forEach(b => b.addEventListener("click", () => cancelAll(L, Number(b.dataset.cancelall), reload)));
     view.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () => decide(L, Number(b.dataset.approve), true, reload)));
     view.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", () => decide(L, Number(b.dataset.reject), false, reload)));
+    bindFT(view, id => L.requests.find(x => x.row === id));
+  }
+
+  // ---- Full-time requests still being recruited at the ticket's store (HRBP · Manager · Admin · TA Lead · TA only).
+  // Source: RRT Tracking – ACFC 2026 ▸ NEW MASTER, Hiring's Status = Processing, synced hourly. r.ft = live {n, late}; r.ftAt = count when submitted.
+  function ftChipHTML(r) {
+    if (!r || !r.ft) return "";
+    const n = r.ft.n, late = r.ft.late, at = r.ftAt, hasAt = at !== null && at !== undefined;
+    const where = r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng này";
+    const tip = `${n} vị trí full-time đang tuyển tại ${where}${late ? ` · ${late} trễ hạn` : ""}${hasAt ? ` · lúc gửi yêu cầu: ${at}` : ""}`;
+    return `<div class="ftrow"><button type="button" class="ftchip${n ? (late ? " ftchip--late" : " ftchip--on") : ""}" data-ft="${r.row}" title="${esc(tip)}" aria-label="${esc(tip)}" ${n || at ? "" : "disabled"}>
+      <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>
+      ${hasAt && at !== n ? `<span class="hint">lúc gửi: <b>${at}</b></span>` : ""}</div>`;
+  }
+  function ftListHTML(res) {
+    if (!res) return `<p class="hint">${SPIN} Đang tải tuyển dụng full-time…</p>`;
+    if (!res.ok) return `<div class="notice notice--err"><span class="notice__icon">✕</span><div>${esc(res.error || "Không tải được.")}</div></div>`;
+    const pool = new Set(res.rows.map(x => x.store)).size > 1;
+    const items = res.rows.map(x => `<li class="ftlist__item${x.late ? " is-late" : ""}">
+        <div class="ftlist__top"><b>${esc(x.position)}</b>${x.level ? `<span class="hint"> · ${esc(x.level)}</span>` : ""}${x.type ? `<span class="hint"> · ${esc(x.type)}</span>` : ""}
+          ${x.late ? '<span class="badge badge--err">Trễ hạn</span>' : x.sla ? `<span class="badge badge--done">${esc(x.sla)}</span>` : ""}</div>
+        ${pool ? `<div class="hint">${esc(x.store)}</div>` : ""}
+        <div class="ftlist__meta">${x.open ? `Mở ${esc(x.open)} · <b>${x.days}</b> ngày` : "Chưa có Open Date"}${x.close ? ` · hạn chuẩn ${esc(x.close)}` : ""}${x.pic ? ` · PIC <b>${esc(x.pic)}</b>` : ""}</div></li>`).join("");
+    return `${res.rows.length ? `<ul class="ftlist">${items}</ul>` : `<p class="hint">Hiện không có vị trí full-time nào đang tuyển tại đây.</p>`}
+      <p class="hint" style="margin:8px 0 0">${res.atSubmit !== null && res.atSubmit !== undefined ? `Lúc gửi yêu cầu: <b>${res.atSubmit}</b> vị trí · ` : ""}Nguồn: RRT Tracking ▸ NEW MASTER (Processing)${res.synced ? ` · đồng bộ ${esc(res.synced)}` : ""}.</p>`;
+  }
+  function openFT(r) {
+    if (!r) return;
+    const draw = res => openModal(`<h2 class="modal__title" id="modalTitle">Full-time đang tuyển</h2>
+      <div class="req__code" style="margin-bottom:10px">${esc(r.store)} · ${esc(r.code)}</div>
+      <div id="ftBox">${ftListHTML(res)}</div>
+      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button></div>`, true);
+    draw(null);
+    api("ft_open", { row: r.row }).then(res => { if (!document.getElementById("modal").hidden && document.getElementById("ftBox")) draw(res); });
+  }
+  function bindFT(view, find) {
+    view.querySelectorAll("[data-ft]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openFT(find(Number(b.dataset.ft))); }));
   }
 
   function openDetail(L, rowNum) {
     const r = L.requests.find(x => x.row === rowNum); if (!r) return;
-    const keys = Object.keys(Object.assign({}, r.requested, r.days)).sort(); let showPast = false, log = null;
+    const keys = Object.keys(Object.assign({}, r.requested, r.days)).sort(); let showPast = false, log = null, ft = null;
     const draw = () => {
       const ks = keys.filter(k => showPast || k >= L.today);
       const body = openModal(`
@@ -807,6 +845,8 @@
         ${r.stores && r.stores.length ? `<p class="hint" style="margin:0 0 8px">Nhóm cửa hàng (pool): ${r.stores.map(esc).join(", ")}</p>` : ""}
         <p style="margin:0 0 12px"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}</p>
         ${r.backdate ? `<p class="hint">Nhập bù bởi HRBP · email: ${esc(r.backdateRef || "")}</p>` : ""}
+        ${r.ft ? `<h3 class="subhead" style="margin-top:0">Full-time đang tuyển tại ${r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng"} · <span class="${r.ft.late ? "urgtxt" : ""}">${r.ft.n}</span></h3>
+          <div id="ftBox" style="margin-bottom:14px">${r.ft.n || ft ? ftListHTML(ft || (r.ft.n ? null : { ok: true, rows: [], atSubmit: r.ftAt })) : ftListHTML({ ok: true, rows: [], atSubmit: r.ftAt })}</div>` : ""}
         ${keys.some(k => k < L.today) ? `<button class="chip" type="button" id="pastT" aria-pressed="${showPast}" style="margin-bottom:10px">${showPast ? "Ẩn ngày đã qua" : "Hiện cả ngày đã qua"}</button>` : ""}
         ${ks.length ? `<table class="daytable"><tbody>${ks.map(k => {
           const st = L.status[r.code + "|" + k]; const hc = r.days[k] || 0, asked = (r.requested || {})[k] || hc;
@@ -821,6 +861,7 @@
     };
     draw();
     api("ticket_log", { row: r.row }).then(res => { log = res.ok ? res.log : []; if (!document.getElementById("modal").hidden && document.getElementById("logBox")) draw(); });
+    if (r.ft && r.ft.n) api("ft_open", { row: r.row }).then(res => { ft = res; if (!document.getElementById("modal").hidden && document.getElementById("logBox")) draw(); });
   }
 
   function reasonPrompt(title, intro, confirmLabel, danger, onOk) {
@@ -1195,6 +1236,7 @@
     view.querySelector("#taCity").addEventListener("change", e => { T.city = e.target.value; drawTA(); });
     view.querySelector("#taOpen").addEventListener("change", e => { T.openOnly = e.target.checked; drawTA(); });
     view.querySelectorAll("[data-ta-open]").forEach(b => b.addEventListener("click", () => openTAShift(b.dataset.taOpen)));
+    bindFT(view, id => T.shifts.find(s => s.row === id));
   }
 
   function taCardHTML(x) {
@@ -1205,6 +1247,7 @@
       <div class="req__top"><div><div class="req__time">${shiftLabel(x.start, x.end)}${x.urgent ? ' <span class="urgtag">GẤP</span>' : ""}</div><div class="req__code">${esc(x.code)} · ${esc(x.position || "")}</div></div>
         ${st.open ? `<span class="badge badge--open">Còn ${st.open} slot</span>` : st.pastOpen ? `<span class="badge badge--back">Trống ngày đã qua</span>` : `<span class="badge badge--done">Đủ người</span>`}</div>
       ${n.reason || n.note ? `<div class="req__note">${n.reason ? `<span class="reasontag">${esc(n.reason)}</span>` : ""}${esc(n.note)}</div>` : ""}
+      ${ftChipHTML(x)}
       ${st.total ? `<div class="progress" aria-label="Đã xếp ${pct}%"><div class="progress__ok" style="width:${pct}%"></div><div class="progress__open" style="width:${100 - pct}%"></div></div>` : ""}
       ${pills ? `<div class="datelist" style="margin:0">${pills}</div>` : ""}
       ${x.stores && x.stores.length ? `<div class="hint">Pool ${x.stores.length} cửa hàng: ${x.stores.slice(0, 4).map(esc).join(", ")}${x.stores.length > 4 ? "…" : ""}</div>` : ""}
@@ -1436,6 +1479,7 @@
     if (D.preset !== "custom") { const r = presetRange(D.preset, today, d); D.from = r[0]; D.to = r[1]; }
     D.range = [D.from, D.to];
     const A = aggregate(D), T = A.tot, rate = pct(T.f, T.f + T.o);
+    const ftC = d.ftCodes || {}, ftHit = [...T.codes].filter(i => ftC[d.codes[i]] > 0).length;   // T.codes holds indexes into d.codes
     const brands = [...new Set(d.brands)].sort((a, b) => brandLabel(a).localeCompare(brandLabel(b)));
     const cities = [...new Set(d.cities)].filter(Boolean).sort((a, b) => a.localeCompare(b, "vi"));
     const sortRows = (m, key) => [...m.entries()].sort((a, b) => key === "name" ? a[0].localeCompare(b[0]) : key === "rate" ? pct(b[1].f, b[1].slots) - pct(a[1].f, a[1].slots) : key === "u" ? pct(b[1].u, b[1].slots) - pct(a[1].u, a[1].slots) : b[1][key] - a[1][key]);
@@ -1475,12 +1519,14 @@
         <select class="select" id="dCity" aria-label="Tỉnh / thành"><option value="">Tất cả tỉnh / thành</option>${cities.map(c => `<option ${c === D.city ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select class="select" id="dType" aria-label="Loại yêu cầu"><option value="">Mọi loại yêu cầu</option>${(d.types || []).map(t => `<option value="${t}" ${t === D.type ? "selected" : ""}>${esc(TYPE_LABEL[t] || t)}</option>`).join("")}</select>
       </div>
-      <div class="kpis">
+      <div class="kpis${d.ftCodes ? " kpis--6" : ""}">
         <div class="kpi"><div class="kpi__label">Lượt yêu cầu</div><div class="kpi__value">${fmtN(T.slots)}</div><div class="kpi__sub">${fmtN(T.codes.size)} ca yêu cầu (cửa hàng × giờ ca)</div></div>
         <div class="kpi"><div class="kpi__label">Giờ yêu cầu</div><div class="kpi__value">${fmtN(T.dH + T.nH, 0)}</div><div class="kpi__sub">Ngày ${fmtN(T.dH, 0)} h · Đêm ${fmtN(T.nH, 0)} h</div></div>
         <div class="kpi kpi--main"><div class="kpi__label">Tỉ lệ đã xếp người</div><div class="kpi__value">${T.slots ? fmtN(rate, 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.f)} / ${fmtN(T.slots)} lượt</div></div>
         <div class="kpi"><div class="kpi__label">Còn trống</div><div class="kpi__value">${fmtN(T.o)}</div><div class="kpi__sub">${fmtN(T.x)} lượt đã hủy (không tính)</div></div>
         <div class="kpi kpi--urgent"><div class="kpi__label">Yêu cầu gấp</div><div class="kpi__value">${T.slots ? fmtN(pct(T.u, T.slots), 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.u)} lượt đặt trước ≤ ${state.meta.urgentDays || 2} ngày</div></div>
+        ${d.ftCodes ? `<div class="kpi kpi--ft"><div class="kpi__label">PT ở cửa hàng còn tuyển FT</div><div class="kpi__value">${T.codes.size ? fmtN(pct(ftHit, T.codes.size), 1) + "%" : "–"}</div>
+          <div class="kpi__sub">${fmtN(ftHit)} / ${fmtN(T.codes.size)} ca yêu cầu · FT đang tuyển: <b>${fmtN(d.ftTotal)}</b>${d.ftLate ? ` (<span class="urgtxt">${fmtN(d.ftLate)} trễ</span>)` : ""} tại ${fmtN(d.ftStores)} cửa hàng</div></div>` : ""}
       </div>
       <section class="card dcard">
         <div class="dcard__head"><h2 class="section__title">Lượt yêu cầu theo thời gian</h2>
@@ -1504,6 +1550,7 @@
       <p class="hint dnote">Cách tính: <b>Lượt</b> = 1 người × 1 ngày × 1 ca, không tính slot đã hủy. <b>Tỉ lệ xếp</b> = Đã xếp ÷ (Đã xếp + Còn trống).
         Giờ ngày 06:00–22:00, giờ đêm 22:00–06:00 (ca 18:00–24:00 = 4 h ngày + 2 h đêm). <b>Ca đêm</b> = ca có ít nhất 1 giờ đêm. Ca không giờ cố định (00:00–00:00) tính 0 giờ.
         <b>% gấp</b> = lượt có ngày làm trong vòng ${state.meta.urgentDays || 2} ngày kể từ lúc gửi. Audit pool hiển thị “AUDIT POOL &lt;tỉnh&gt;”.
+        <b>PT ở cửa hàng còn tuyển FT</b> = số ca yêu cầu trong bộ lọc mà cửa hàng (hoặc pool) hiện còn vị trí full-time trạng thái Processing ÷ tổng ca yêu cầu; số FT là tổng hiện tại, không theo bộ lọc${d.ftSynced ? ` (đồng bộ ${esc(d.ftSynced)})` : ""}.
         Lọc thời gian theo ngày làm. Giờ thực tế (chấm công) và bảng lương sẽ có ở giai đoạn tháng 2/2027.</p>`;
     const re = () => drawDash(container);
     el.querySelector("#dReload").addEventListener("click", () => { D.data = null; loadDash(container); });
@@ -1907,9 +1954,9 @@
   function adSync(el, A, reload) {
     const url = A.data.settings.sync_url || "", runs = A.data.syncRuns;
     el.innerHTML = `<div class="card pad"><h2 class="section__title">Đồng bộ ngay</h2>
-      <p class="hint">Tự động: part-timer + cửa hàng mỗi giờ, sao lưu sang Google Sheet mỗi đêm. Bấm nút khi cần cập nhật ngay.</p>
+      <p class="hint">Tự động: part-timer, cửa hàng và tuyển dụng full-time (RRT Tracking ▸ NEW MASTER) mỗi giờ, sao lưu sang Google Sheet mỗi đêm. Bấm nút khi cần cập nhật ngay.</p>
       ${url ? "" : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>Chưa có <span class="mono">sync_url</span> (Cài đặt). Dán URL /exec của Apps Script đồng bộ vào đó.</div></div>`}
-      <div class="cal__quick">${[["people", "Part-timer (PT DB)"], ["stores", "Cửa hàng (RRT Set up)"], ["mirror", "Sao lưu sang Google Sheet"]].map(k => `<button class="btn btn--ghost btn--sm" type="button" data-sync="${k[0]}" ${url ? "" : "disabled"}>↻ ${k[1]}</button>`).join("")}</div></div>
+      <div class="cal__quick">${[["people", "Part-timer (PT DB)"], ["stores", "Cửa hàng (RRT Set up)"], ["fulltime", "Tuyển dụng FT (NEW MASTER)"], ["mirror", "Sao lưu sang Google Sheet"]].map(k => `<button class="btn btn--ghost btn--sm" type="button" data-sync="${k[0]}" ${url ? "" : "disabled"}>↻ ${k[1]}</button>`).join("")}</div></div>
       <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Lúc</th><th class="l">Loại</th><th class="l">Bởi</th><th class="l">Kết quả</th></tr></thead>
       <tbody>${runs.map(r => `<tr><td class="l">${esc(new Date(r.started_at).toLocaleString("vi-VN"))}</td><td class="l">${esc(r.kind)}</td><td class="l">${esc(r.requested_by || "tự động")}</td>
         <td class="l">${r.ok === null ? SPIN + " đang chạy" : r.ok ? "✓ " + esc(r.message || "") : '<span style="color:var(--err)">✕ ' + esc(r.message || "") + "</span>"}</td></tr>`).join("") || `<tr><td class="l hint" colspan="4">Chưa chạy lần nào.</td></tr>`}</tbody></table></div>`;

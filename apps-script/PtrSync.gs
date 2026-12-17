@@ -1,7 +1,8 @@
 /**
  * ACFC Part-time Request 2.0 — Google-side sync (standalone Apps Script project).
  *
- *  • syncHourly      → stores (Master ▸ Store Info + RRT ▸ Set up) and part-timers (PT DB ▸ Processed Data) → Supabase
+ *  • syncHourly      → stores (Master ▸ Store Info + RRT ▸ Set up), part-timers (PT DB ▸ Processed Data)
+ *                      and open full-time requests (RRT Tracking – ACFC 2026 ▸ NEW MASTER) → Supabase
  *  • mirrorNightly   → every slot, Vertical-style, into the Mirror spreadsheet (backup + Timesheet Calculator roster source)
  *  • importFromRRT   → one-off: RRT Vertical slots dated ≥ CUTOVER → Supabase (run importDryRun first)
  *  • doPost          → "Đồng bộ ngay" buttons in the site (Admin only, checked against Supabase)
@@ -11,11 +12,19 @@
  *   SUPABASE_SECRET  secret key (sb_secret_…) or legacy service_role key — NEVER put it in the website
  *   MIRROR_ID        created by ptrSetup() if empty
  * Full CCCD, bank info and addresses never leave Google: only MSNV, name, city, phone and CCCD last 4 are sent.
+ * From the full-time file only store, position, level, type, dates, SLA and PIC are sent — never Remark, Candidate Name or Staff Code.
+ * This project only READS the full-time file; its own scripts (Code.gs, ExportWatchlist.gs) stay untouched.
  */
 const PTR = {
   RRT_ID: "1MT3C8WcRjdgzjW1DOQ_E2MyYpV1A_WoxL3CLAi2DS-A",
   MASTER_ID: "1T7Az-WJRSGvkSoRo5LOCMlK01-j-siY1avmBfYQRH18",
   PT_DB_ID: "11QeZXkh_sgtonnondbaPNfD4mreEFBnzDG5RUPi4NX4",
+  // Full-time recruitment tracker ▸ NEW MASTER (header row 3, data from row 4). Columns are found by header NAME.
+  FT: { id: "1KzdEyGr2R90ZoII_oLp0DfsEsQSHOGtg_91ZcLiCagQ", sheet: "NEW MASTER", headerRow: 3, firstRow: 4,
+    statuses: ["Processing"],                                   // which Hiring's Status values count as "đang tuyển"
+    required: { status: "Hiring's Status", store: "Store Name", position: "Position Title" },
+    optional: { reqId: "Req ID", brand: "Brand", region: "Region", level: "Job Level", type: "Type of Hiring", reqDate: "Req Date",
+      open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to" } },
   CUTOVER: "2027-01-01",
   TZ: "Asia/Ho_Chi_Minh",
   // PT DB ▸ Processed Data (header row 3, data from row 5)
@@ -154,12 +163,53 @@ function syncPeople() {
 function syncHourly() {
   runLog_("stores", "tự động", syncStores);
   runLog_("people", "tự động", syncPeople);
+  runLog_("fulltime", "tự động", syncFullTime);
+}
+
+// ============================================================ open full-time requests (RRT Tracking – ACFC 2026 ▸ NEW MASTER)
+// Replaces the whole ft_open_requests table each run. 1 sheet row = 1 headcount (Req ID is not unique, so rows are counted).
+function syncFullTime() {
+  const C = PTR.FT, sh = SpreadsheetApp.openById(C.id).getSheetByName(C.sheet);
+  if (!sh) throw new Error("File tuyển dụng FT: không thấy tab " + C.sheet);
+  const lastCol = sh.getLastColumn(), header = sh.getRange(C.headerRow, 1, 1, lastCol).getValues()[0];
+  const ix = {}, missing = [];
+  Object.keys(C.required).forEach(k => { ix[k] = colIndex_(header, C.required[k]); if (ix[k] < 0) missing.push(C.required[k]); });
+  if (missing.length) throw new Error("NEW MASTER: không thấy cột " + missing.join(", ") + " ở dòng " + C.headerRow + " (đổi tên tiêu đề?)");
+  Object.keys(C.optional).forEach(k => { ix[k] = colIndex_(header, C.optional[k]); });
+  const n = sh.getLastRow() - C.firstRow + 1;
+  const data = n > 0 ? sh.getRange(C.firstRow, 1, n, lastCol).getValues() : [];
+  const want = new Set(C.statuses.map(norm_)), txt = (r, k) => ix[k] >= 0 ? String(r[ix[k]] == null ? "" : r[ix[k]]).trim() : "";
+  const rows = [];
+  data.forEach((r, i) => {
+    if (!want.has(norm_(r[ix.status]))) return;
+    const store = txt(r, "store").replace(/\s+/g, " ").toUpperCase(); if (!store) return;
+    rows.push({ store, src_row: C.firstRow + i, req_id: txt(r, "reqId") || null, brand: txt(r, "brand") || null, region: txt(r, "region") || null,
+      position: txt(r, "position") || "(không rõ vị trí)", job_level: txt(r, "level") || null, hiring_type: txt(r, "type") || null,
+      req_date: ftDate_(ix.reqDate >= 0 ? r[ix.reqDate] : ""), open_date: ftDate_(ix.open >= 0 ? r[ix.open] : ""),
+      std_close_date: ftDate_(ix.close >= 0 ? r[ix.close] : ""), sla: txt(r, "sla") || null,
+      pic: txt(r, "pic") || txt(r, "reassign") || txt(r, "first") || null });
+  });
+  const res = sb_("post", "/rest/v1/rpc/pt_ft_replace", { rows });
+  const miss = res.unmatched || [];
+  return res.rows + " FT đang tuyển · " + res.matched + " khớp cửa hàng" + (miss.length ? " · không khớp: " + miss.slice(0, 8).join(", ") + (miss.length > 8 ? "…" : "") : "");
+}
+// Date cell → "yyyy-MM-dd" (accepts real dates, "dd/MM/yyyy" and "dd / Mon / yyyy"); anything else → null
+function ftDate_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, PTR.TZ, "yyyy-MM-dd");
+  const s = String(v == null ? "" : v).trim(); if (!s) return null;
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+  if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  m = /^(\d{1,2})\s*\/\s*([a-z]{3})[a-z]*\s*\/\s*(\d{4})$/i.exec(s);
+  if (m && MON[m[2].toLowerCase()]) return m[3] + "-" + String(MON[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  return null;
 }
 
 // ============================================================ nightly mirror (backup + roster source)
 const MIRROR_HEAD = ["#", "Request Date", "Request ID", "Brand", "City", "Store", "Start", "End", "Date", "Note", "Status", "Request Code", "Last Update", "Ca làm",
   "Candidate Name", "SDT", "CCCD", "MSNV", "Assigned Time", "TA Incharge", "Sent?", "Region",
-  "Ticket", "Loại", "Trạng thái ticket", "Lý do", "Gấp", "Lý do gấp", "Vị trí", "Sự kiện", "Pool cửa hàng", "Người yêu cầu", "Nhập bù (email)", "Lý do hủy"];
+  "Ticket", "Loại", "Trạng thái ticket", "Lý do", "Gấp", "Lý do gấp", "Vị trí", "Sự kiện", "Pool cửa hàng", "Người yêu cầu", "Nhập bù (email)", "Lý do hủy",
+  "FT đang tuyển (lúc gửi)"];
 function mirrorNightly() { return runLog_("mirror", "tự động", mirrorAll_); }
 function mirrorAll_() {
   const P = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.openById(P.getProperty("MIRROR_ID"));
@@ -177,7 +227,8 @@ function mirrorAll_() {
       STATUS[r.slot_status] || r.slot_status, r.request_code, r.last_update, r.std_start.replace(":", "") + "_" + r.std_end.replace(":", ""),
       r.full_name || "", r.phone || "", r.msnv ? (cccd[r.msnv] || "") : "", r.msnv || "", r.assigned_time || "", r.ta_incharge || "", "", r.region,
       r.ticket_code, r.ticket_type, r.ticket_status, r.reason || "", r.urgent ? "GẤP" : "", r.urgent_reason || "", r.position || "", r.event_name || "",
-      r.pool_stores || "", r.requester_label || "", r.backdate ? (r.backdate_ref || "x") : "", r.cancel_reason || ""];
+      r.pool_stores || "", r.requester_label || "", r.backdate ? (r.backdate_ref || "x") : "", r.cancel_reason || "",
+      r.ft_at_submit === null || r.ft_at_submit === undefined ? "" : r.ft_at_submit];
   });
   writeTab_(ss, "[Master] Request Part-time - Vertical", MIRROR_HEAD, out, 4);
   // raw backups of the small tables
@@ -259,7 +310,7 @@ function doPost(e) {
     if (u.getResponseCode() !== 200) return out_({ ok: false, error: "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại." });
     const who = sb_("post", "/rest/v1/rpc/pt_sync_whoami", { uid: JSON.parse(u.getContentText()).id });
     if (!who || who.role !== "admin" || !who.active) return out_({ ok: false, error: "Chỉ Admin mới chạy đồng bộ." });
-    const fn = { people: syncPeople, stores: syncStores, mirror: mirrorAll_ }[b.kind];
+    const fn = { people: syncPeople, stores: syncStores, fulltime: syncFullTime, mirror: mirrorAll_ }[b.kind];
     if (!fn) return out_({ ok: false, error: "Không rõ loại đồng bộ." });
     const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return out_({ ok: false, error: "Đang có một lần đồng bộ khác chạy, thử lại sau 1 phút." });
     try { const r = runLog_(b.kind, who.name, fn); return out_(r.ok ? { ok: true, message: r.message } : r); } finally { lock.releaseLock(); }

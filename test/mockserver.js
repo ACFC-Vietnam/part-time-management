@@ -3,7 +3,7 @@
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
 const { Pool } = require("pg");
 const db = new Pool({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" });
-const SITE = path.join(__dirname, "../site"), DOMAIN = "pt.acfc.internal";
+const SITE = process.env.PTR_SITE || path.join(__dirname, ".."), DOMAIN = "pt.acfc.internal";
 let ARGS = null;
 async function argInfo(fn) {
   if (!ARGS) {

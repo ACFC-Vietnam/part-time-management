@@ -16,7 +16,8 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   const page = await ctx.newPage();
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", e => errors.push("PAGEERROR " + e.message));
-  const snap = async name => page.screenshot({ path: `/home/claude/ptr2/test/shots/${device}-${pad(++shot)}-${name}.png`, fullPage: false });
+  require("fs").mkdirSync(__dirname + "/shots", { recursive: true });
+  const snap = async name => page.screenshot({ path: `${__dirname}/shots/${device}-${pad(++shot)}-${name}.png`, fullPage: false });
   const text = () => page.locator("#app").innerText();
   const toastText = async () => (await page.locator("#toast").isVisible()) ? page.locator("#toast").innerText() : "";
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); }
@@ -54,6 +55,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok(/^PT\d{4}-\d{5}$/.test(code1), "ticket code " + code1); ok((await text()).includes("chờ HRBP duyệt"), "pending message"); await snap("success");
   await page.click("#toList"); await page.waitForSelector(".req"); ok((await text()).includes("Chờ HRBP duyệt"), "list shows pending");
   ok((await text()).includes("GẤP"), "urgent tag in list");
+  ok((await page.locator(".ftchip").count()) === 0 && !(await text()).includes("FT đang tuyển"), "store does not see full-time count");
   // Sale Project
   await page.click('[data-tab="new"]'); await page.waitForSelector("#typeChips");
   await page.click('[data-type="sale_project"]'); await page.click('[data-shift="08:00-22:00"]');
@@ -73,17 +75,27 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await loginHR("hrbp.trang", "hrbp12345");
   await page.waitForSelector(".req"); await snap("hrbp-approve");
   ok((await text()).includes(code1), "HRBP sees pending ticket");
+  const ftc = page.locator(`.req:has-text("${code1}") .ftchip`);
+  ok(/FT đang tuyển\s*2/.test(await ftc.innerText()) && /1 trễ/.test(await ftc.innerText()), "pending card shows FT 2 · 1 late");
+  await ftc.click(); await page.waitForSelector(".ftlist__item"); await snap("hrbp-ft-list");
+  const ftTxt = await page.locator("#modalBody").innerText();
+  ok(/Sales Associate/.test(ftTxt) && /Trễ hạn/.test(ftTxt) && /45/.test(ftTxt) && /Nguyen Lan Chi/.test(ftTxt) && /Lúc gửi yêu cầu: 2/.test(ftTxt), "FT list: position, late, days open, PIC, snapshot");
+  await page.click("#modalBody [data-close]");
+  await page.click(`.req:has-text("${code1}") [data-detail]`); await page.waitForSelector("#modalBody .ftlist__item"); ok(true, "ticket detail shows FT list"); await snap("hrbp-detail-ft");
+  await page.click("#modalBody [data-close]");
   await page.click(`.req:has-text("${code1}") [data-approve]`); await page.fill("#apNote", "OK, ưu tiên ngày gấp"); await page.click("#apOk");
   await page.waitForTimeout(700); ok((await toastText()).includes("Đã duyệt"), "approved toast");
   await page.click('[data-tatab="inbox"]'); await page.waitForSelector(".inbox__item"); await snap("hrbp-inbox");
   ok((await text()).includes("gửi yêu cầu"), "HRBP inbox has submission");
   await page.click('[data-tatab="dash"]'); await page.waitForSelector(".kpi--urgent"); ok((await text()).includes("Yêu cầu gấp"), "dash urgent KPI"); await snap("hrbp-dash");
+  ok(/còn tuyển FT/.test(await page.locator(".kpi--ft").innerText()) && /FT đang tuyển: 4/.test(await page.locator(".kpi--ft").innerText()) && /100%/.test(await page.locator(".kpi--ft .kpi__value").innerText()), "dash FT tile: 1/1 ticket at a store with open FT = 100%");
   await logout();
 
   // ---------- TA assigns
   console.log("• TA");
   await loginHR("loan.mai", "ta123456");
   await page.waitForSelector("[data-ta-open]"); await snap("ta-shifts");
+  ok(/FT đang tuyển\s*2/.test(await page.locator(`.req:has([data-ta-open="${code1}"]) .ftchip`).innerText()), "TA card shows FT count");
   await page.click(`[data-ta-open="${code1}"]`); await page.waitForSelector("#candList");
   await page.fill("#candQ", "ANH"); await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
   await page.click(`#taCal [data-day="${D(1)}"]`); await page.click(`#taCal [data-day="${D(6)}"]`);

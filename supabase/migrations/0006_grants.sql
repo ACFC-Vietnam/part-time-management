@@ -19,3 +19,10 @@ revoke all on schema private from public, anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
 alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
+
+-- 0010: the full-time sync entry point stays service-role only (no-op before 0010 is applied)
+do $$ begin
+  if to_regprocedure('public.pt_ft_replace(jsonb)') is not null then
+    revoke execute on function public.pt_ft_replace(jsonb) from authenticated;
+  end if;
+end $$;

@@ -119,6 +119,7 @@
     cancel: b => rpc("pt_cancel", { ticket_id: b.row, reason: b.reason }),
     decide: b => rpc("pt_decide", { ticket_id: b.row, accept: !!b.accept, note: b.note || null }),
     ticket_log: b => rpc("pt_ticket_log", { ticket_id: b.row }),
+    ft_open: b => rpc("pt_ft_open", { ticket_id: b.row }),
     ta_shifts: () => rpc("pt_ta_shifts"),
     ta_candidates: () => rpc("pt_ta_candidates"),
     ta_save: b => rpc("pt_ta_save", { ticket_id: b.id, msnv: b.msnv, add_dates: b.add || [], remove_dates: b.remove || [] }),

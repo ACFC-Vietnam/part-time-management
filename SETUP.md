@@ -6,10 +6,10 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 | Folder | What it is |
 |---|---|
 | `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
-| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0005`). |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0010`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
-| `apps-script/` | Google-side sync: stores + part-timers hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
-| `test/` | Local test kit: 95 database scenarios, 9 import/mirror checks, and a 39-step browser walkthrough per device. |
+| `apps-script/` | Google-side sync: stores, part-timers and open full-time requests hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
+| `test/` | Local test kit: 117 database scenarios, 12 import/mirror checks, and a 55-step browser walkthrough per device. |
 
 ## Where data lives
 - **Supabase (Singapore, free plan):** stores, part-timers (MSNV, name, city, phone, **last 4 of CCCD only**), accounts, tickets, slots, assignments, inbox.
@@ -82,6 +82,21 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 **Timesheet Calculator fallback:** in `RosterSync.gs`, point the source ID to the **Mirror** spreadsheet. It uses the same tab name `[Master] Request Part-time - Vertical`, header row 4 and the same A–V columns, so January can still be built the old way if the February phase slips.
 
 ---
+
+## Step 2b — full-time requests on part-time tickets (added 17/12)
+Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the store is still recruiting (`RRT Tracking – ACFC 2026` ▸ **NEW MASTER**, Hiring's Status = **Processing**).
+1. Apply migration `0010_ft_open.sql`. If `0002_logic.sql` is ever re-run, re-run `0010` afterwards, because it replaces `ticket_json` and `pt_dash`.
+2. In the **PTR 2.0 Sync** project, replace `PtrSync.gs` with the repo version. Do **not** add anything to the full-time file; its own `Code.gs` and `ExportWatchlist.gs` stay as they are.
+3. Run `syncFullTime` once and approve the authorization prompt if asked. Then **Deploy ▸ Manage deployments ▸ Edit ▸ New version** so the Đồng bộ ngay button knows the new `fulltime` kind.
+4. Check Admin ▸ Đồng bộ for a ✓ `fulltime` line, e.g. "147 FT đang tuyển · 145 khớp cửa hàng · không khớp: …".
+
+**Rules:**
+- 1 NEW MASTER row = 1 headcount; Req ID is not unique, so rows are counted.
+- Rows link to stores by Store Name (case and spacing ignored). Unmatched names are kept in the total and listed in the sync message.
+- Columns are found by **header name on row 3**. Renaming "Hiring's Status", "Store Name" or "Position Title" stops the sync with a clear error; the other columns are optional.
+- Only store, position, level, type of hiring, dates, SLA and PIC are copied. Remark, Candidate Name and Staff Code stay in Google.
+- **Late** = SLA Status "Late", or Std Close Date already passed. Days open are counted from Open Date (blank = "Chưa có Open Date").
+- Each new ticket saves the count at submission (`ft_at_submit`; audit pools add up their stores). Imported RRT tickets have none. The Mirror shows it as "FT đang tuyển (lúc gửi)".
 
 ## Rules built in (decided 15/12)
 - **Requests:**

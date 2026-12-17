@@ -203,6 +203,38 @@ async function seed() {
   r = await as("st_ods", "pt_dash"); ok(!r.ok, "store has no dashboard");
   r = await as("ta1", "pt_counts"); ok(r.ok && r.toAssign >= 1, "TA counts", r);
 
+  console.log("• full-time open requests (0010)");
+  const ftRows = [
+    { store: "OWNDAYS SAIGON CENTER HCM", position: "Sales Associate", job_level: "Store Staff", hiring_type: "Replacement", open_date: D(-40), std_close_date: D(-25), sla: "Late", pic: "Nguyen Lan Chi", req_id: "X1", src_row: 10 },
+    { store: "owndays  saigon center hcm ", position: "Optician", job_level: "Specialist", hiring_type: "Replacement", open_date: D(-3), std_close_date: D(42), sla: "On Track", pic: "Bui Ngoc Bao Yen", req_id: "X1", src_row: 11 },
+    { store: "NIKE SAIGON CENTER HCM", position: "Cashier", open_date: null, std_close_date: null, sla: null, pic: null, src_row: 12 },
+    { store: "JO MALONE", position: "Cashier", src_row: 13 }];
+  r = await as("hrbp", "pt_ft_replace", [JSON.stringify(ftRows)]); ok(!r.ok, "website users can't write FT data", r);
+  r = (await db.query("select public.pt_ft_replace($1::jsonb) r", [JSON.stringify(ftRows)])).rows[0].r;
+  ok(r.rows === 4 && r.matched === 3 && r.unmatched.length === 1 && r.unmatched[0] === "JO MALONE", "sync replace: case/space-insensitive match, unmatched kept + reported", r);
+  r = await sqlAs("hrbp", "select * from public.ft_open_requests"); ok(r.error && /permission/.test(r.error), "no direct FT table read", r);
+  let tf = (await as("st_ods", "pt_submit", [{ ...base, days: { [D(9)]: 1 } }])).id;
+  r = await as("hrbp", "pt_list", ["pending"]); let fr = r.requests.find(x => x.id === tf);
+  ok(fr && fr.ftAt === 2 && fr.ft.n === 2 && fr.ft.late === 1, "HRBP: live count + snapshot at submission", fr && { ft: fr.ft, at: fr.ftAt });
+  r = await as("mgr", "pt_list", ["pending"]); ok(r.requests.find(x => x.id === tf).ft.n === 2, "Manager sees FT count");
+  r = await as("st_ods", "pt_list"); fr = r.requests.find(x => x.id === tf); ok(fr && fr.ft === undefined && fr.ftAt === undefined, "store does NOT see FT count", fr && Object.keys(fr));
+  r = await as("st_ods", "pt_ft_open", [tf]); ok(!r.ok && /quyền/.test(r.error), "store can't open FT list", r);
+  r = await as("lead", "pt_ft_open", [tf]);
+  ok(r.ok && r.rows.length === 2 && r.rows[0].late === true && r.rows[0].days === 40 && r.rows[1].days === 3 && r.atSubmit === 2 && r.rows[0].pic === "Nguyen Lan Chi" && r.rows[0].remark === undefined,
+    "TA Lead: list, Late first, days open from Open Date", r.rows);
+  r = await as("ta1", "pt_ft_open", [tf]); ok(r.ok && r.rows.length === 2, "TA sees list on own-team ticket", r);
+  r = await as("ta3", "pt_ft_open", [tf]); ok(!r.ok && /Không tìm thấy/.test(r.error), "TA outside scope can't open", r);
+  await as("hrbp", "pt_decide", [tf, true, null]);
+  r = await as("ta1", "pt_ta_shifts"); fr = r.shifts.find(x => x.id === tf); ok(fr && fr.ft.n === 2, "TA assignment screen gets FT count", fr && fr.ft);
+  let tpool = (await as("aud", "pt_submit", [{ start: "08:00", end: "17:00", reason: "Kiểm kê định kỳ", note: "", stores: ["OWNDAYS PARC MALL HCM", "NIKE SAIGON CENTER HCM"], days: { [D(10)]: 2 } }])).id;
+  r = await as("hrbp", "pt_list", ["pending"]); fr = r.requests.find(x => x.id === tpool); ok(fr && fr.ftAt === 1 && fr.ft.n === 1, "audit pool sums its stores", fr && { ft: fr.ft, at: fr.ftAt });
+  r = await as("hrbp", "pt_ft_open", [tpool]); ok(r.ok && r.rows.length === 1 && r.rows[0].store === "NIKE SAIGON CENTER HCM" && r.rows[0].days === null, "pool list names the store; blank Open Date → no days", r.rows);
+  r = await as("hrbp", "pt_dash"); ok(r.ftTotal === 4 && r.ftLate === 1 && r.ftStores === 2 && r.ftCodes[(await as("hrbp", "pt_list", ["all"])).requests.find(x => x.id === tf).code] === 2, "dashboard FT figures", { t: r.ftTotal, l: r.ftLate, s: r.ftStores, c: r.ftCodes });
+  r = (await db.query("select public.pt_ft_replace('[]'::jsonb) r")).rows[0].r; ok(r.rows === 0, "empty sync clears FT", r);
+  r = await as("hrbp", "pt_list", ["all"]); fr = r.requests.find(x => x.id === tf); ok(fr.ft.n === 0 && fr.ftAt === 2, "live drops to 0, snapshot stays", fr && { ft: fr.ft, at: fr.ftAt });
+  r = (await db.query("select distinct ft_at_submit from public.mirror_slots where ticket_id = $1", [tf])).rows; ok(r.length === 1 && r[0].ft_at_submit === 2, "mirror carries snapshot", r);
+  await as("hrbp", "pt_cancel", [tf, "test cleanup"]); await as("hrbp", "pt_decide", [tpool, false, "test cleanup"]);
+
   console.log("• admin");
   r = await as("hrbp", "pt_admin_data"); ok(!r.ok, "non-admin denied");
   r = await as("admin", "pt_admin_data"); ok(r.ok && r.profiles.length === 11 && r.responsibilities.length === 6, "admin data", r.profiles && r.profiles.length);

@@ -29,6 +29,14 @@ let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) pass++; else { fail++; 
   ok(m.length === 4 && m[0].request_id === "ODS_SGCMAL_PT_0900_1700_20270102_01" && m[0].full_name === "NGUYEN VAN A", "mirror view", m[0]);
   const aud = (await db.query("select store_id, type from public.tickets where legacy_code='AUD_PRCMAL_PT_0800_2200'")).rows[0];
   ok(aud.type === "audit" && aud.store_id === null, "AUD imported as pool", aud);
+  const snap = (await db.query("select count(*)::int n from public.tickets where legacy_code is not null and ft_at_submit is not null")).rows[0].n;
+  ok(snap === 0, "imported RRT tickets have no FT snapshot", snap);
+  await db.query("begin; set local role service_role;");
+  r = (await db.query(`select public.pt_ft_replace('[{"store":"OWNDAYS SAIGON CENTER HCM","position":"SA"}]'::jsonb) r`)).rows[0].r; await db.query("commit");
+  ok(r.rows === 1 && r.matched === 1, "service role (Apps Script) can replace FT data", r);
+  await db.query("begin; set local role authenticated;");
+  try { await db.query("select public.pt_ft_replace('[]'::jsonb)"); ok(false, "authenticated can't replace FT"); } catch (e) { ok(/permission|not allowed/.test(e.message), "authenticated can't replace FT"); }
+  await db.query("rollback");
   await db.query("begin; set local role authenticated;");
   try { await db.query("select * from public.mirror_slots"); ok(false, "authenticated blocked from mirror"); } catch (e) { ok(/permission/.test(e.message), "authenticated blocked from mirror"); }
   await db.query("rollback");
