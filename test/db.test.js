@@ -256,6 +256,22 @@ async function seed() {
   r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 94]); ok(r.ok, "cap back to 94");
   await as("hrbp", "pt_cancel", [t15, "test cleanup"]);
 
+  console.log("• assign many / person view (0013)");
+  const sub = async (u, start, end, days) => { const x = await as(u, "pt_submit", [{ ...base, start, end, days }]); await as("hrbp", "pt_decide", [x.id, true, null]); return x.id; };
+  const tA = await sub("st_ods", "09:00", "17:00", { [D(40)]: 1, [D(41)]: 1 });
+  const tB = await sub("st_ods", "12:00", "20:00", { [D(40)]: 1, [D(42)]: 1 });
+  const tN = await sub("st_nik", "09:00", "17:00", { [D(43)]: 1 });
+  r = await as("hrbp", "pt_ta_assign_many", ["800102", JSON.stringify([{ ticket: tA, dates: [D(40)] }])]); ok(!r.ok, "HRBP can't assign", r);
+  r = await as("ta1", "pt_ta_assign_many", ["800102", JSON.stringify([{ ticket: tA, dates: [D(40), D(41)] }, { ticket: tB, dates: [D(40), D(42)] }, { ticket: tN, dates: [D(43)] }])]);
+  const rb = r.results && r.results.find(x => x.ticket === tB), rn = r.results && r.results.find(x => x.ticket === tN);
+  ok(r.ok && r.added === 3 && r.failed === 2, "3 of 5 slots across 3 requests assigned", r);
+  ok(rb && /Trùng ca/.test(rb.fails[D(40)] || ""), "overlap between two selected requests refused", rb);
+  ok(rn && /phạm vi/.test(rn.error || ""), "request outside the TA's scope refused, others kept", rn);
+  r = await as("ta1", "pt_ta_person", ["800102"]);
+  ok(r.ok && r.busy.filter(b => b.date >= D(40)).length === 3 && Number(r.hours[D(40).slice(0, 7)]) >= 8 && Number(r.maxHoursMonth) === 94, "person view: busy shifts + hours", r.busy && r.busy.length);
+  r = await as("st_ods", "pt_ta_person", ["800102"]); ok(!r.ok, "requesters can't read person view");
+  for (const t of [tA, tB, tN]) await as("hrbp", "pt_cancel", [t, "test cleanup"]);
+
   console.log("• forgot PIN / password (0012)");
   r = await as("anon", "pt_forgot", [{ kind: "store", store: "OWNDAYS SAIGON CENTER HCM", note: "Quản lý mới, không biết PIN" }]);
   ok(r.ok && /Đã gửi yêu cầu tới Admin/.test(r.message), "anon store asks for a reset", r);

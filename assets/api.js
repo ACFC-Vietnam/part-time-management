@@ -126,6 +126,8 @@
     ta_shifts: () => rpc("pt_ta_shifts"),
     ta_candidates: () => rpc("pt_ta_candidates"),
     ta_save: b => rpc("pt_ta_save", { ticket_id: b.id, msnv: b.msnv, add_dates: b.add || [], remove_dates: b.remove || [] }),
+    ta_person: b => rpc("pt_ta_person", { msnv: b.msnv }),
+    ta_assign_many: b => rpc("pt_ta_assign_many", { msnv: b.msnv, items: b.items }),
     dash_data: () => rpc("pt_dash"),
     inbox: b => rpc("pt_inbox", { lim: b.limit || 60 }),
     inbox_read: b => rpc("pt_inbox_read", { ids: b.ids || null }),

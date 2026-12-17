@@ -227,6 +227,33 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click("#rsBox [data-rsno]"); await page.waitForTimeout(500); ok(await page.locator("#rsBox").isHidden(), "dismissed request leaves the list");
   await logout();
 
+  // ---------- TA assignment both ways (0013)
+  console.log("• TA theo ca / theo người");
+  await loginHR("hrbp.trang", "hrbp12345"); await page.waitForSelector(".req");
+  await page.click('.req:has-text("AUDIT POOL") [data-approve]'); await page.click("#apOk"); await page.waitForTimeout(700);
+  await page.click('[data-tatab="backdate"]'); await page.waitForSelector("#bdCal");
+  await page.selectOption("#bdStore", "NIKE SAIGON CENTER HCM"); await page.selectOption("#bdS", "14:00"); await page.selectOption("#bdE", "22:00");
+  await page.click(`#bdCal [data-day="${D(-1)}"]`); await page.click(`#bdCal [data-day="${D(0)}"]`);
+  await page.click('#bdReasons [data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]'); await page.fill("#bdRef", "Email NIKE SGC"); await page.click("#bdGo"); await page.waitForTimeout(700);
+  await logout();
+  await loginHR("loan.mai", "ta123456"); await page.waitForSelector("[data-slot]");
+  await page.locator(".req:has-text('AUDIT POOL') [data-slot]").first().click();
+  await page.locator(".req:has-text('OWNDAYS SAIGON CENTER') [data-slot]").first().click();
+  await page.waitForSelector("#selBar"); ok(/2<\/b> ca đã chọn · 2 cửa hàng/.test(await page.locator("#selBar").innerHTML()), "selection bar: 2 slots across 2 requests"); await snap("ta-select-slots");
+  await page.click("#selGo"); await page.waitForSelector("#ppList [data-pp]");
+  await page.fill("#ppQ", "BINH"); await page.click('#ppList [data-pp="800101"]'); await page.waitForSelector("#raSave");
+  ok((await page.locator("#raSave").innerText()).includes("Lưu 2 ca"), "review: both slots fit"); await snap("ta-review");
+  await page.click("#raSave"); await page.waitForSelector("#modalBody .notice--ok");
+  ok(/Đã xếp <b>2<\/b> ca/.test(await page.locator("#modalBody").innerHTML()), "2 slots saved in one go"); await page.click("#modalBody [data-close]");
+  ok((await page.locator("#selBar").count()) === 0, "selection cleared after save");
+  await page.click('[data-mode="person"]'); await page.waitForSelector("#pmList [data-pp]");
+  await page.fill("#pmQ", "CHAU"); await page.click('#pmList [data-pp="800102"]'); await page.waitForSelector("#pmChange");
+  const fitN = await page.locator("[data-pick-slot]:not([disabled])").count(); ok(fitN >= 1, "person mode lists fitting slots: " + fitN);
+  await page.locator("[data-pick-slot]:not([disabled])").first().check(); await page.waitForSelector("#pmSave"); await snap("ta-person-mode");
+  await page.click("#pmSave"); await page.waitForSelector(".card .notice--ok"); ok(/Đã xếp <b>1<\/b> ca/.test(await page.locator("#view").innerHTML()), "person mode saved 1 slot");
+  ok((await page.locator("#view .hourscell").count()) >= 1, "person mode shows monthly hours");
+  await logout();
+
   const real = errors.filter(e => !/favicon|fonts.g/.test(e));
   ok(real.length === 0, "no console errors: " + real.join(" | "));
   console.log(`\n${device}: ${pass} passed, ${fail} failed`);

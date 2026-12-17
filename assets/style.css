@@ -507,3 +507,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pickedbox { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
 .resetcard { border-color: #F1D6DB; margin-bottom: 14px; }
 .resetcard .personrow { align-items: center; }
+
+/* ---- TA assignment both ways (0013) */
+.modeseg .chip { padding: 6px 14px; }
+.datepill.slotpick { cursor: pointer; border: 1px dashed var(--wine-100); background: #fff; font: inherit; font-size: 13px; }
+.datepill.slotpick:hover { border-color: var(--wine); }
+.datepill.slotpick.is-sel { background: var(--wine); border: 1px solid var(--wine); color: #fff; }
+.datepill.slotpick.is-sel b { color: #fff; }
+.selbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(255,255,255,.97); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(30,26,27,.08); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+.selbar__in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+body.has-selbar #view { padding-bottom: 90px; }
+.slotlist { display: grid; gap: 8px; }
+.slotrow { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; cursor: pointer; }
+.slotrow input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--wine); flex: none; }
+.slotrow.is-on { border-color: var(--wine); background: var(--wine-50); }
+.slotrow.is-no { cursor: default; background: #FAF8F7; color: var(--muted); }
+.slotrow__main { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; }
+.slotrow__store { font-size: 13px; color: var(--ink-2); }
+.slotrow__why { font-size: 13px; color: var(--err); }
+.pmsave { position: sticky; bottom: 0; margin-top: 12px; padding: 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(30,26,27,.06); display: flex; justify-content: space-between; align-items: center; gap: 10px; }

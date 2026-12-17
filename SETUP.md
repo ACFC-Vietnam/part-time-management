@@ -6,10 +6,10 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 | Folder | What it is |
 |---|---|
 | `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
-| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0012`). |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0013`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
 | `apps-script/` | Google-side sync: stores, part-timers and open full-time requests hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
-| `test/` | Local test kit: 143 database scenarios, 12 import/mirror checks, and a 63-step browser walkthrough per device. |
+| `test/` | Local test kit: 149 database scenarios, 12 import/mirror checks, and a 70-step browser walkthrough per device. |
 
 ## Where data lives
 - **Supabase (Singapore, free plan):** stores, part-timers (MSNV, name, city, phone, **last 4 of CCCD only**), accounts, tickets, slots, assignments, inbox.
@@ -130,6 +130,7 @@ Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the stor
   | TA | the team's scope | assigns own rows only |
   | Requester | own tickets | creates, reduces, cancels |
 
+- **TA assignment, two ways (17/12):** in “Ca cần xếp”, **Theo ca** lets a TA tick open days on any cards in their scope (several stores and shifts), then pick one part-timer, check each slot (✓, time clash or over the monthly hours) and save them in one go. **Theo người** starts from the part-timer and lists only open slots in scope with no time clash and within the hours cap (the rest can be shown, with the reason). “Chi tiết / sửa người” on a card still opens the per-request screen for changes and removals.
 - **Assignment checks:** a person can't overlap another shift (overnight shifts included), can't be added twice, and can't take a slot that is already full.
 - **Passwords:** self-serve **Đổi mật khẩu / PIN**; forgotten ones go to Admin through "Quên…" on the sign-in screen. A change is forced at first login and after an Admin reset. PINs are 6 digits; HR passwords are at least 8 characters.
 - **Notifications:** in-site only (bell + Việc cần làm), refreshed every 60 s. No email yet.

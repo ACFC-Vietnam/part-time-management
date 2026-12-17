@@ -1044,6 +1044,7 @@
       <div id="view"></div>`;
     app.querySelectorAll("[data-tatab]").forEach(b => b.addEventListener("click", () => { state.taTab = b.dataset.tatab; renderHR(); }));
     const view = document.getElementById("view"), k = state.taTab;
+    drawSelBar();
     if (k === "dash") renderDashPage(view);
     else if (k === "inbox") renderInbox(view);
     else if (k === "approve") renderHRRequests(view, "pending");
@@ -1251,6 +1252,9 @@
 
   function drawTA() {
     const T = state.ta, view = document.getElementById("view"); if (!view || state.taTab !== "shifts") return;
+    const canPick = hasRole("ta", "ta_lead", "manager", "admin");
+    T.mode = canPick ? (T.mode || "shift") : "shift"; T.sel = T.sel || new Map();
+    if (T.shifts && T.mode === "person") { drawPersonMode(view); return; }
     if (!T.shifts) { view.innerHTML = `<h1 class="page-title">Ca cần xếp</h1><p class="page-sub">Đang tải ca và danh sách ứng viên…</p><div class="reqs"><div class="skeleton"></div><div class="skeleton"></div></div>`; return; }
     const today = T.today, q = normTxt(T.q), lead = sess().lead;
     const cities = [...new Set(T.shifts.map(x => x.city))].sort((a, b) => a.localeCompare(b, "vi"));
@@ -1263,8 +1267,8 @@
     const shown = list.slice(0, 120);
     view.innerHTML = `
       <div class="listhead">
-        <div><h1 class="page-title">${hasRole("hrbp") ? "Ca & người đã xếp" : "Ca cần xếp"}</h1>
-          <p class="page-sub" style="margin:0">${hasRole("hrbp") ? "HRBP xem được mọi ca, không xếp người." : `${hasRole("ta_lead") ? "TA Lead · phạm vi cả nhóm." : hasRole("manager", "admin") ? "Toàn quyền xếp mọi ca." : "Bạn xếp được:"} <b>${mineShifts}</b> ca còn trống · <b>${mineOpen}</b> slot từ hôm nay.`}</p></div>
+        <div>${canPick ? modeSegHTML(T) : ""}<h1 class="page-title">${hasRole("hrbp") ? "Ca & người đã xếp" : "Ca cần xếp"}</h1>
+          <p class="page-sub" style="margin:0">${hasRole("hrbp") ? "HRBP xem được mọi ca, không xếp người." : `${hasRole("ta_lead") ? "TA Lead · phạm vi cả nhóm." : hasRole("manager", "admin") ? "Toàn quyền xếp mọi ca." : "Bạn xếp được:"} <b>${mineShifts}</b> ca còn trống · <b>${mineOpen}</b> slot từ hôm nay.${canPick ? "<br>Chạm các <b>ngày còn trống</b> (nhiều cửa hàng cũng được) rồi bấm <b>Chọn người</b>." : ""}`}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="taReload">${T.loading ? SPIN : "↻"} Làm mới</button>
       </div>
       <div class="tafilters">
@@ -1283,11 +1287,219 @@
     view.querySelector("#taOpen").addEventListener("change", e => { T.openOnly = e.target.checked; drawTA(); });
     view.querySelectorAll("[data-ta-open]").forEach(b => b.addEventListener("click", () => openTAShift(b.dataset.taOpen)));
     bindFT(view, id => T.shifts.find(s => s.row === id));
+    bindModeSeg(view);
+    view.querySelectorAll("[data-slot]").forEach(b => b.addEventListener("click", () => {
+      const k = b.dataset.slot;
+      if (T.sel.has(k)) T.sel.delete(k); else { const sl = slotOf(k); if (sl) T.sel.set(k, sl); }
+      b.classList.toggle("is-sel", T.sel.has(k)); b.setAttribute("aria-pressed", T.sel.has(k));
+      drawSelBar();
+    }));
+    drawSelBar();
+  }
+
+  // ================================================================ TA assignment, both ways
+  // "Theo ca": tick open days on any cards (several requests) → Chọn người → check → save.
+  // "Theo người": pick a part-timer → only slots with no time clash and within the monthly hours → tick → save.
+  function modeSegHTML(T) {
+    return `<div class="seg modeseg" style="margin-bottom:10px"><button type="button" class="chip" data-mode="shift" aria-pressed="${T.mode === "shift"}">Theo ca</button><button type="button" class="chip" data-mode="person" aria-pressed="${T.mode === "person"}">Theo người</button></div>`;
+  }
+  function bindModeSeg(view) {
+    view.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => { state.ta.mode = b.dataset.mode; drawTA(); }));
+  }
+  const shiftHrs = (a, b) => { const h = hoursSplit(a + "-" + b); return Math.round((h.day + h.night) * 10) / 10; };
+  const monLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
+  function slotOf(k) {
+    const T = state.ta, [id, d] = k.split("|"), x = T.shifts.find(s => String(s.id) === id);
+    if (!x || !x.dates[d]) return null;
+    return { key: k, ticket: x.id, code: x.code, store: x.store, city: x.city, date: d, start: x.start, end: x.end, hrs: shiftHrs(x.start, x.end), urgent: !!x.dates[d].urgent };
+  }
+  // all open slots the caller can assign, from T.from on
+  function openSlots() {
+    const T = state.ta, out = [];
+    T.shifts.filter(x => x.mine).forEach(x => Object.keys(x.dates).forEach(d => { if (d >= T.from && x.dates[d].open > 0) out.push(slotOf(x.id + "|" + d)); }));
+    return out.filter(Boolean).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.start < b.start ? -1 : 1);
+  }
+  const absMin = (iso, hhmm) => Math.round(toDate(iso).getTime() / 60000) + (+hhmm.slice(0, 2)) * 60 + (+hhmm.slice(3, 5));
+  function span(date, start, end) { const a = absMin(date, start); let b = absMin(date, end); if (b <= a) b += 1440; return [a, b]; }
+  const overlaps = (p, q) => { const [a, b] = span(p.date, p.start, p.end), [c, d] = span(q.date, q.start, q.end); return a < d && c < b; };
+  // Why a slot can't go to this person, given the other slots already chosen ("" = fits)
+  function whyNot(info, slot, chosen) {
+    const T = state.ta, x = T.shifts.find(s => s.id === slot.ticket);
+    if (x && x.dates[slot.date] && x.dates[slot.date].people.some(p => p.msnv === info.msnv)) return "Đã xếp người này vào ca này";
+    const b = info.busy.find(b => !(b.ticket === slot.ticket && b.date === slot.date) && overlaps(b, slot));
+    if (b) return `Trùng ca ${b.start}–${b.end} ${dm(b.date)} tại ${b.store}`;
+    const c = chosen.find(o => o.key !== slot.key && overlaps(o, slot));
+    if (c) return `Trùng với ca đã chọn ${c.start}–${c.end} ${dm(c.date)} tại ${c.store}`;
+    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 94;
+    const used = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.key !== slot.key && o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0);
+    if (used + slot.hrs > cap + 1e-9) return `Vượt ${fmtN(cap, 1)} giờ ${monLabel(mo)} (còn ${fmtN(Math.max(0, cap - used), 1)} giờ, ca này ${fmtN(slot.hrs, 1)} giờ)`;
+    return "";
+  }
+  function hoursBarsHTML(info, chosen, months) {
+    const cap = Number(info.maxHoursMonth) || 94;
+    return `<div class="hoursrow">${months.map(mo => { const p = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0), left = Math.max(0, cap - p);
+      return `<div class="hourscell${left < 4 ? " is-low" : ""}"><div class="hourscell__top"><b>${monLabel(mo)}</b><span>${fmtN(p, 1)}/${fmtN(cap, 1)}h · còn <b>${fmtN(left, 1)}h</b></span></div>
+        <div class="progress"><div class="progress__ok" style="width:${Math.min(100, p / cap * 100)}%"></div></div></div>`; }).join("")}</div>`;
+  }
+  function slotRowHTML(sl, why, on, disabled) {
+    return `<label class="slotrow${why ? " is-no" : ""}${on ? " is-on" : ""}"><input type="checkbox" data-pick-slot="${esc(sl.key)}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""}>
+      <span class="slotrow__main"><b>${dowDm(sl.date)} · ${sl.start}–${sl.end}</b>${sl.urgent ? ' <span class="urgtag">GẤP</span>' : ""}<span class="hint"> · ${fmtN(sl.hrs, 1)} giờ</span>
+        <span class="slotrow__store">${esc(sl.store)} · ${esc(sl.city)} <span class="mono hint">${esc(sl.code)}</span></span>
+        ${why ? `<span class="slotrow__why">⚠ ${esc(why)}</span>` : ""}</span></label>`;
+  }
+  // candidates, best first: hours left in the months that matter, then same city
+  function candListHTML2(q, months, hrs, city) {
+    const T = state.ta, t = normTxt(q), cap = T.maxH || 94;
+    if (!T.cands) return `<div class="hint" style="padding:12px">Đang tải danh sách part-timer…</div>`;
+    const rows = T.cands.filter(c => !t || normTxt([c.name, c.phone, c.msnv].join(" ")).indexOf(t) >= 0 || (c.phone || "").indexOf(q.replace(/\D/g, "") || "~") >= 0)
+      .map(c => { const left = months.map(mo => ({ mo, left: Math.max(0, cap - Number(((T.hours || {})[c.msnv] || {})[mo] || 0)) }));
+        const room = left.length ? Math.min(...left.map(l => l.left)) : cap, same = city && cityKey(c.area) === cityKey(city);
+        return { c, left, score: (room >= hrs ? 4 : 0) + (same ? 2 : 0) }; })
+      .sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name, "vi")).slice(0, 40);
+    return rows.length ? rows.map(r => `<button type="button" class="storeopt" data-pp="${esc(r.c.msnv)}">
+        <span class="candav" aria-hidden="true">${esc((r.c.name.split(" ").pop() || "?").charAt(0))}</span>
+        <span style="flex:1;min-width:0"><span class="storeopt__name">${esc(r.c.name)}</span>
+          <span class="storeopt__meta">${esc(r.c.msnv)} · ${esc(r.c.phone || "")} · ${esc(r.c.area || "?")}</span></span>
+        <span class="candtags">${r.left.slice(0, 2).map(l => `<span class="tag ${l.left >= hrs ? "tag--ok" : "tag--warn"}">${l.left >= hrs ? `còn ${fmtN(l.left, 1)}h ${monLabel(l.mo)}` : `hết giờ ${monLabel(l.mo)}`}</span>`).join("")}</span>
+      </button>`).join("") : `<div class="hint" style="padding:12px">Không tìm thấy part-timer (chỉ người đã xác nhận thông tin và có MSNV).</div>`;
+  }
+  function drawSelBar() {
+    const T = state.ta; let bar = document.getElementById("selBar");
+    if (!T || !T.sel || !state.session || !T.sel.size || T.mode !== "shift" || state.taTab !== "shifts") { if (bar) bar.remove(); document.body.classList.remove("has-selbar"); return; }
+    const sl = [...T.sel.values()], stores = new Set(sl.map(s => s.store)).size, hrs = sl.reduce((a, s) => a + s.hrs, 0);
+    if (!bar) { bar = document.createElement("div"); bar.id = "selBar"; bar.className = "selbar"; document.body.appendChild(bar); }
+    document.body.classList.add("has-selbar");
+    bar.innerHTML = `<div class="selbar__in"><div><b>${sl.length}</b> ca đã chọn · ${stores} cửa hàng · ${fmtN(hrs, 1)} giờ</div>
+      <div style="display:flex;gap:8px"><button type="button" class="btn btn--ghost btn--sm" id="selClear">Bỏ chọn</button><button type="button" class="btn btn--primary btn--sm" id="selGo">Chọn người →</button></div></div>`;
+    bar.querySelector("#selClear").addEventListener("click", () => { T.sel.clear(); drawTA(); });
+    bar.querySelector("#selGo").addEventListener("click", () => pickPersonFor([...T.sel.values()]));
+  }
+  // "Theo ca" step 2: choose who takes the selected slots
+  function pickPersonFor(slots) {
+    const months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort(), hrs = Math.max(...slots.map(s => s.hrs));
+    const city = (Object.entries(slots.reduce((a, s) => (a[s.city] = (a[s.city] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1])[0] || [""])[0];
+    let q = "";
+    const body = openModal(`<h2 class="modal__title" id="modalTitle">Chọn người cho ${slots.length} ca</h2>
+      <p class="hint" style="margin:0 0 10px">${[...new Set(slots.map(s => s.store))].map(esc).join(" · ")}</p>
+      <input class="input" id="ppQ" type="search" placeholder="Tìm tên / SĐT / MSNV…" autocomplete="off">
+      <div class="storelist" id="ppList" style="margin-top:8px">${candListHTML2(q, months, hrs, city)}</div>
+      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button></div>`, true);
+    const qi = body.querySelector("#ppQ"); setTimeout(() => qi.focus(), 50);
+    qi.addEventListener("input", () => { q = qi.value; body.querySelector("#ppList").innerHTML = candListHTML2(q, months, hrs, city); });
+    body.querySelector("#ppList").addEventListener("click", async e => {
+      const b = e.target.closest("[data-pp]"); if (!b) return;
+      b.disabled = true; const info = await api("ta_person", { msnv: b.dataset.pp });
+      if (!info.ok) { b.disabled = false; return toast(info.error, true); }
+      reviewAssign(info, slots);
+    });
+  }
+  // shared last step: each slot with ✓ or the reason it can't go to this person; save the ticked ones
+  function reviewAssign(info, slots, result) {
+    const chosen = [];
+    slots.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(s => { if (!whyNot(info, s, chosen)) chosen.push(s); });
+    const on = new Set(chosen.map(s => s.key));
+    const draw = () => {
+      const picked = slots.filter(s => on.has(s.key)), months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort();
+      const body = openModal(`<h2 class="modal__title" id="modalTitle">Xếp ${esc(info.name)}</h2>
+        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ/tháng, tính mọi cửa hàng</div>
+        ${hoursBarsHTML(info, picked, months)}
+        ${result ? assignResultHTML(result) : ""}
+        <h3 class="subhead">Ca sẽ xếp <span class="hint">(${picked.length}/${slots.length})</span></h3>
+        <div class="slotlist">${slots.map(s => { const why = on.has(s.key) ? "" : whyNot(info, s, picked); return slotRowHTML(s, why, on.has(s.key), !!why && !on.has(s.key)); }).join("")}</div>
+        <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>${result ? "Đóng" : "Quay lại"}</button>
+          ${picked.length ? `<button class="btn btn--primary" type="button" id="raSave">Lưu ${picked.length} ca</button>` : ""}</div>`, true);
+      body.querySelectorAll("[data-pick-slot]").forEach(c => c.addEventListener("change", () => { if (c.checked) on.add(c.dataset.pickSlot); else on.delete(c.dataset.pickSlot); draw(); }));
+      const sv = body.querySelector("#raSave");
+      sv && sv.addEventListener("click", async () => {
+        busy(sv, true, "Đang lưu…");
+        const res = await saveMany(info.msnv, picked);
+        if (!res.ok) { busy(sv, false); return toast(res.error, true); }
+        const T = state.ta; res.results.forEach(r => (r.added || []).forEach(d => T.sel.delete(r.ticket + "|" + d)));
+        await loadTA(true); drawTA();
+        const left = slots.filter(s => !res.results.some(r => r.ticket === s.ticket && (r.added || []).indexOf(s.date) >= 0));
+        const fresh = await api("ta_person", { msnv: info.msnv });
+        reviewAssign(fresh.ok ? fresh : info, left.map(s => slotOf(s.key)).filter(Boolean), res);
+      });
+    };
+    draw();
+  }
+  async function saveMany(msnv, picked) {
+    const by = {}; picked.forEach(s => { (by[s.ticket] = by[s.ticket] || []).push(s.date); });
+    const res = await api("ta_assign_many", { msnv, items: Object.keys(by).map(t => ({ ticket: Number(t), dates: by[t] })) });
+    if (res.ok && res.msnv) { const T = state.ta; T.hours = T.hours || {}; T.hours[res.msnv] = res.hours || {}; }
+    return res;
+  }
+  function assignResultHTML(r) {
+    const fails = []; (r.results || []).forEach(x => { if (x.error) fails.push(`${x.code}: ${x.error}`); Object.keys(x.fails || {}).forEach(d => fails.push(`${x.code} ${dm(d)}: ${x.fails[d]}`)); });
+    return `${r.added ? `<div class="notice notice--ok" style="margin-top:10px"><span class="notice__icon">✓</span><div>Đã xếp <b>${r.added}</b> ca. Cửa hàng / người yêu cầu đã được báo.</div></div>` : ""}` +
+      (fails.length ? `<div class="notice notice--err" style="margin-top:8px"><span class="notice__icon">!</span><div>Không xếp được:<br>${fails.map(esc).join("<br>")}</div></div>` : "");
+  }
+  // "Theo người": person first, then only the slots that fit
+  function drawPersonMode(view) {
+    const T = state.ta; T.pq = T.pq || ""; T.pon = T.pon || new Set();
+    const info = T.pinfo, all = openSlots();
+    const months = [...new Set(all.map(s => s.date.slice(0, 7)))].sort().slice(0, 3);
+    let body;
+    if (!info) {
+      body = `<input class="input" id="pmQ" type="search" placeholder="Tìm part-timer theo tên / SĐT / MSNV…" autocomplete="off" value="${esc(T.pq)}">
+        <div class="storelist" id="pmList" style="margin-top:8px">${candListHTML2(T.pq, months, 4, "")}</div>`;
+    } else {
+      const picked = all.filter(s => T.pon.has(s.key));
+      T.pon.forEach(k => { if (!all.some(s => s.key === k)) T.pon.delete(k); });
+      const rows = all.map(s => ({ s, why: T.pon.has(s.key) ? "" : whyNot(info, s, picked) }));
+      const fit = rows.filter(r => !r.why), hidden = rows.length - fit.length, shown = T.pshowAll ? rows : fit;
+      const byDate = {}; shown.forEach(r => { (byDate[r.s.date] = byDate[r.s.date] || []).push(r); });
+      const mine = info.busy.filter(b => b.date >= T.today);
+      body = `<div class="personcard"><div><div class="personrow__name">${esc(info.name)}</div><div class="hint">MSNV ${esc(info.msnv)}${info.active ? "" : ' · <span class="reqmark">không còn trong danh sách đã xác nhận</span>'}</div></div>
+          <button type="button" class="btn btn--ghost btn--sm" id="pmChange">Đổi người</button></div>
+        <div class="hint" style="margin:10px 0 4px"><b>Giờ đã xếp / tháng</b> (tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ, tính mọi cửa hàng)</div>
+        ${hoursBarsHTML(info, picked, [...new Set(months.concat(picked.map(s => s.date.slice(0, 7))))].sort())}
+        <details class="peoplebox"><summary class="subhead">Ca đang làm <span class="hint">(${mine.length} từ hôm nay)</span></summary>
+          ${mine.length ? `<div class="datelist">${mine.map(b => `<span class="datepill" title="${esc(b.store)}">${dowDm(b.date)} ${b.start}–${b.end}</span>`).join("")}</div>` : `<p class="hint">Chưa có ca nào.</p>`}</details>
+        <h3 class="subhead">Ca phù hợp <span class="hint">· còn trống, trong phạm vi bạn xếp, không trùng giờ, còn đủ giờ tháng</span></h3>
+        ${hidden ? `<label class="check" style="margin-bottom:8px"><input type="checkbox" id="pmAll" ${T.pshowAll ? "checked" : ""}> Hiện cả ${hidden} ca không phù hợp (kèm lý do)</label>` : ""}
+        ${Object.keys(byDate).length ? `<div class="slotlist">${Object.keys(byDate).sort().map(d => byDate[d].map(r => slotRowHTML(r.s, r.why, T.pon.has(r.s.key), !!r.why)).join("")).join("")}</div>`
+          : `<div class="card empty" style="padding:22px"><div>Không còn ca nào phù hợp với người này trong phạm vi bạn xếp.</div></div>`}
+        ${T.presult ? assignResultHTML(T.presult) : ""}
+        ${picked.length ? `<div class="pmsave"><div><b>${picked.length}</b> ca · ${fmtN(picked.reduce((a, s) => a + s.hrs, 0), 1)} giờ</div><button type="button" class="btn btn--primary" id="pmSave">Lưu ${picked.length} ca</button></div>` : ""}`;
+    }
+    view.innerHTML = `<div class="listhead"><div>${modeSegHTML(T)}<h1 class="page-title">Xếp theo người</h1>
+        <p class="page-sub" style="margin:0">Chọn part-timer trước, hệ thống chỉ gợi ý các ca hợp với người đó.</p></div>
+        <button class="btn btn--ghost btn--sm" type="button" id="taReload">${T.loading ? SPIN : "↻"} Làm mới</button></div>
+      <div class="card pad">${body}</div>`;
+    bindModeSeg(view); drawSelBar();
+    view.querySelector("#taReload").addEventListener("click", async () => { await loadTA(true); if (T.pinfo) { const f = await api("ta_person", { msnv: T.pinfo.msnv }); if (f.ok) T.pinfo = f; } drawTA(); });
+    if (!info) {
+      const qi = view.querySelector("#pmQ");
+      qi.addEventListener("input", () => { T.pq = qi.value; view.querySelector("#pmList").innerHTML = candListHTML2(T.pq, months, 4, ""); });
+      view.querySelector("#pmList").addEventListener("click", async e => {
+        const b = e.target.closest("[data-pp]"); if (!b) return; b.disabled = true;
+        const f = await api("ta_person", { msnv: b.dataset.pp }); if (!f.ok) { b.disabled = false; return toast(f.error, true); }
+        T.pinfo = f; T.pon = new Set(); T.presult = null; drawTA();
+      });
+      return;
+    }
+    view.querySelector("#pmChange").addEventListener("click", () => { T.pinfo = null; T.pon = new Set(); T.presult = null; drawTA(); });
+    const sa = view.querySelector("#pmAll"); sa && sa.addEventListener("change", () => { T.pshowAll = sa.checked; drawTA(); });
+    view.querySelectorAll("[data-pick-slot]").forEach(c => c.addEventListener("change", () => { if (c.checked) T.pon.add(c.dataset.pickSlot); else T.pon.delete(c.dataset.pickSlot); T.presult = null; drawTA(); }));
+    const sv = view.querySelector("#pmSave");
+    sv && sv.addEventListener("click", async () => {
+      busy(sv, true, "Đang lưu…");
+      const res = await saveMany(info.msnv, all.filter(s => T.pon.has(s.key)));
+      if (!res.ok) { busy(sv, false); return toast(res.error, true); }
+      T.presult = res; T.pon = new Set();
+      await loadTA(true); const f = await api("ta_person", { msnv: info.msnv }); if (f.ok) T.pinfo = f; drawTA();
+    });
   }
 
   function taCardHTML(x) {
     const st = x.st, pct = st.total ? Math.round(st.filled / st.total * 100) : 0, n = { reason: x.reason, note: x.note };
-    const pills = st.openDays.slice(0, 6).map(d => `<span class="datepill${x.dates[d].urgent ? " is-urgent" : ""}">${dowDm(d)} <b>·${x.dates[d].open}</b></span>`).join("") + (st.openDays.length > 6 ? `<span class="datepill">+${st.openDays.length - 6}</span>` : "");
+    const T = state.ta, pickable = x.mine && T.mode === "shift" && hasRole("ta", "ta_lead", "manager", "admin");
+    const pickDays = pickable ? Object.keys(x.dates).filter(d => d >= T.from && x.dates[d].open > 0).sort() : [];
+    const pills = pickable
+      ? pickDays.map(d => { const k = x.id + "|" + d, on = T.sel.has(k);
+          return `<button type="button" class="datepill slotpick${x.dates[d].urgent ? " is-urgent" : ""}${d < T.today ? " is-past" : ""}${on ? " is-sel" : ""}" data-slot="${k}" aria-pressed="${on}" title="Chọn ngày này để xếp người">${dowDm(d)} <b>·${x.dates[d].open}</b></button>`; }).join("")
+      : st.openDays.slice(0, 6).map(d => `<span class="datepill${x.dates[d].urgent ? " is-urgent" : ""}">${dowDm(d)} <b>·${x.dates[d].open}</b></span>`).join("") + (st.openDays.length > 6 ? `<span class="datepill">+${st.openDays.length - 6}</span>` : "");
     return `<article class="card req${x.mine ? "" : " is-ro"}">
       <div class="req__store">${esc(x.store)}<span class="hint"> · ${esc(x.city)}${x.type !== "store" ? " · " + esc(TYPE_LABEL[x.type] || x.type) : ""}</span></div>
       <div class="req__top"><div><div class="req__time">${shiftLabel(x.start, x.end)}${x.urgent ? ' <span class="urgtag">GẤP</span>' : ""}</div><div class="req__code">${esc(x.code)} · ${esc(x.position || "")}</div></div>
@@ -1298,7 +1510,7 @@
       ${pills ? `<div class="datelist" style="margin:0">${pills}</div>` : ""}
       ${x.stores && x.stores.length ? `<div class="hint">Pool ${x.stores.length} cửa hàng: ${x.stores.slice(0, 4).map(esc).join(", ")}${x.stores.length > 4 ? "…" : ""}</div>` : ""}
       ${st.pastOpen ? `<div class="hint">${st.pastOpen} ngày đã qua còn trống (xếp bù trong 30 ngày).</div>` : ""}
-      <div class="req__actions"><button class="btn ${x.mine ? "btn--primary" : "btn--ghost"} btn--sm" type="button" data-ta-open="${esc(x.code)}">${x.mine ? "Xếp người" : "Xem"}</button></div>
+      <div class="req__actions"><button class="btn ${x.mine && !pickable ? "btn--primary" : "btn--ghost"} btn--sm" type="button" data-ta-open="${esc(x.code)}">${x.mine ? (pickable ? "Chi tiết / sửa người" : "Xếp người") : "Xem"}</button></div>
       <div class="req__meta">TA phụ trách: <b>${esc(x.owner || "chưa gán")}</b> · ${esc(x.region || "?")}${x.mine ? "" : " · chỉ xem"}</div>
     </article>`;
   }
