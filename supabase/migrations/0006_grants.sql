@@ -26,3 +26,10 @@ do $$ begin
     revoke execute on function public.pt_ft_replace(jsonb) from authenticated;
   end if;
 end $$;
+
+-- 0012: the sign-in screen's "Quên mã PIN / mật khẩu" must stay callable before login (no-op before 0012 is applied)
+do $$ begin
+  if to_regprocedure('public.pt_forgot(jsonb)') is not null then
+    grant execute on function public.pt_forgot(jsonb) to anon;
+  end if;
+end $$;

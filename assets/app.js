@@ -96,6 +96,11 @@
    */
   function Calendar(root, model, onChange) {
     const maxHc = state.meta.maxHc || 10;
+    // Day cap per request (Admin ▸ Cài đặt ▸ max_days_per_ticket); the TA picker (simple mode) has none.
+    const maxDays = model.simple ? 0 : (model.maxDays !== undefined ? model.maxDays : state.meta.maxDays || 0);
+    const nSel = () => Object.keys(model.days).filter(k => model.days[k] > 0).length;
+    const room = () => maxDays ? maxDays - nSel() : Infinity;
+    const capMsg = () => `Tối đa ${maxDays} ngày cho một yêu cầu. Cần thêm ngày? Gửi yêu cầu này trước rồi tạo thêm một yêu cầu khác.`;
     const months = () => {
       const out = []; let d = toDate(model.first.slice(0, 7) + "-01"); const end = toDate(model.last.slice(0, 7) + "-01");
       while (d <= end) { out.push(isoOf(d).slice(0, 7)); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); }
@@ -163,7 +168,9 @@
           <button type="button" class="btn btn--ghost btn--sm" data-quick="all">+ Cả tháng</button>
           <button type="button" class="btn btn--ghost btn--sm" data-quick="clear">Xóa tháng này</button>
         </div>
-        <div class="legend"><span><i style="background:var(--wine)"></i>Đã chọn (×số người)</span>${model.minDay && model.minDay < model.today ? '<span><i style="background:var(--back)"></i>Ngày đã qua (backdate)</span>' : ""}${model.info ? '<span><i style="background:var(--ok);border-radius:50%"></i>Đã có người được xếp</span>' : ""}${model.editMode ? '<span><i style="background:#B79199"></i>Ngày đã qua (không sửa)</span>' : ""}</div>`;
+        ${maxDays && nSel() >= maxDays ? `<div class="notice ${nSel() > maxDays ? "notice--err" : "notice--warn"}" id="capNotice" style="margin-top:10px"><span class="notice__icon">⚠</span><div>${nSel() > maxDays
+            ? `Đang chọn <b>${nSel()}</b> ngày, vượt mức tối đa <b>${maxDays}</b> ngày cho một yêu cầu. Vui lòng bỏ bớt ngày.` : `Đã chọn đủ <b>${maxDays}</b> ngày, mức tối đa cho một yêu cầu. ${capMsg().split(". ").slice(1).join(". ")}`}</div></div>` : ""}
+        <div class="legend">${maxDays ? `<span class="calcount${nSel() >= maxDays ? " is-full" : ""}">Đã chọn <b>${nSel()}/${maxDays}</b> ngày</span>` : ""}<span><i style="background:var(--wine)"></i>Đã chọn (×số người)</span>${model.minDay && model.minDay < model.today ? '<span><i style="background:var(--back)"></i>Ngày đã qua (backdate)</span>' : ""}${model.info ? '<span><i style="background:var(--ok);border-radius:50%"></i>Đã có người được xếp</span>' : ""}${model.editMode ? '<span><i style="background:#B79199"></i>Ngày đã qua (không sửa)</span>' : ""}</div>`;
     }
 
     function monthDays() {
@@ -171,12 +178,19 @@
       return Array.from({ length: n }, (_, i) => model.month + "-" + pad(i + 1)).filter(iso => editable(iso) && iso >= model.today);   // shortcuts never add backdate days
     }
     function setDays(list, on) {
-      list.forEach(iso => { if (on) { if (!model.days[iso]) model.days[iso] = model.defaultHc; } else delete model.days[iso]; });
+      let capped = false;
+      list.slice().sort().forEach(iso => {
+        if (!on) { delete model.days[iso]; return; }
+        if (model.days[iso]) return;
+        if (room() <= 0) { capped = true; return; }
+        model.days[iso] = model.defaultHc;
+      });
+      return capped;
     }
 
     function tapDay(iso) {
       if (model.simple) { if (model.days[iso]) delete model.days[iso]; else model.days[iso] = 1; return; }
-      if (!model.days[iso]) { model.days[iso] = model.defaultHc; model.focus = iso; }
+      if (!model.days[iso]) { if (room() <= 0) { toast(capMsg(), true); return; } model.days[iso] = model.defaultHc; model.focus = iso; }
       else if (model.focus !== iso) model.focus = iso;
       else { delete model.days[iso]; model.focus = null; }
     }
@@ -190,7 +204,7 @@
     };
     const paint = b => {
       const iso = b.dataset.day; if (drag.seen.has(iso)) return; drag.seen.add(iso);
-      if (drag.mode === "add") { if (!model.days[iso]) model.days[iso] = model.defaultHc; } else delete model.days[iso];
+      if (drag.mode === "add") { if (!model.days[iso]) { if (room() <= 0) { drag.capped = true; return; } model.days[iso] = model.defaultHc; } } else delete model.days[iso];
       const hc = model.days[iso] || 0;
       b.classList.toggle("is-on", !!hc); b.setAttribute("aria-pressed", hc ? "true" : "false");
       const old = b.querySelector(".day__hc"); if (old) old.remove();
@@ -215,7 +229,7 @@
     });
     const endDrag = e => {
       if (!drag) return;
-      const n = drag.seen.size, mode = drag.mode, active = drag.active, start = drag.start;
+      const n = drag.seen.size, mode = drag.mode, active = drag.active, start = drag.start, capped = drag.capped;
       drag = null; root.classList.remove("is-painting");
       if (!active) {
         // A tap. Handle it here: mobile browsers don't always send "click" after touch gestures.
@@ -228,7 +242,7 @@
       suppressClick = true; setTimeout(() => { suppressClick = false; }, 80);
       if (model.focus && !model.days[model.focus]) model.focus = null;
       render(); onChange && onChange();
-      toast((mode === "add" ? "Đã chọn " : "Đã bỏ ") + n + " ngày");
+      if (capped) toast(capMsg(), true); else toast((mode === "add" ? "Đã chọn " : "Đã bỏ ") + n + " ngày");
     };
     root.addEventListener("pointerup", endDrag);
     root.addEventListener("pointercancel", endDrag);
@@ -242,13 +256,13 @@
         tapDay(t.dataset.day);   // keyboard (Enter / Space); pointer taps are handled on pointerup
       } else if (t.dataset.dow) {
         const dow = Number(t.dataset.dow); const list = monthDays().filter(iso => toDate(iso).getDay() === dow);
-        setDays(list, !list.every(iso => model.days[iso])); model.focus = null;
+        if (setDays(list, !list.every(iso => model.days[iso]))) setTimeout(() => toast(capMsg(), true), 0); model.focus = null;
       } else if (t.dataset.nav) {
         const ms = months(); model.month = ms[Math.min(ms.length - 1, Math.max(0, ms.indexOf(model.month) + Number(t.dataset.nav)))];
       } else if (t.dataset.quick) {
         const q = t.dataset.quick, list = monthDays();
         if (q === "clear") setDays(list, false);
-        else setDays(list.filter(iso => { const w = toDate(iso).getDay(); return q === "all" || (q === "weekend" ? (w === 0 || w === 6) : (w >= 1 && w <= 5)); }), true);
+        else if (setDays(list.filter(iso => { const w = toDate(iso).getDay(); return q === "all" || (q === "weekend" ? (w === 0 || w === 6) : (w >= 1 && w <= 5)); }), true)) setTimeout(() => toast(capMsg(), true), 0);
         model.focus = null;
       } else if (t.dataset.step) {
         const role = t.parentElement.dataset.role; const step = Number(t.dataset.step);
@@ -310,7 +324,7 @@
             ${card("ta", ICON_TA, "HR · Nhân sự", "HRBP duyệt yêu cầu · TA xếp người · Dashboard · Admin")}
           </div>
         </div>
-        <p class="login__foot">Chưa có hoặc quên mã PIN / mật khẩu? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
+        <p class="login__foot">Quên mã PIN / mật khẩu? Chọn nhóm của bạn rồi bấm “Quên…” dưới nút Đăng nhập để báo Admin.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
       </div></section>`;
       app.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => {
         try { localStorage.setItem(KEY_GROUP, b.dataset.group); } catch (x) { /* ignore */ }
@@ -350,10 +364,12 @@
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">Đăng nhập</button>
-          <p class="login__foot">Chưa có hoặc quên ${audit ? "mật khẩu" : "mã PIN"}? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")} để Admin đặt lại.</p>
+          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${audit ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
         </form>
       </section>`;
     document.getElementById("backGroup").addEventListener("click", () => renderLogin());
+    document.getElementById("forgotBtn").addEventListener("click", () => openForgot(audit ? "email" : dept ? "dept" : "store",
+      audit ? document.getElementById("fAcc").value.trim() : dept ? document.getElementById("fDept").value : (document.getElementById("fStore") || {}).value || ""));
     let fS = null;
     if (!audit && !dept) {
       const fB = document.getElementById("fBrand"), fC = document.getElementById("fCity"); fS = document.getElementById("fStore");
@@ -384,6 +400,34 @@
       try { localStorage.setItem(audit ? KEY_LAST_NAME : dept ? KEY_LAST_DEPT : KEY_LAST, who); } catch (x) { /* ignore */ }
       await afterLogin(res, pin);
       busy(btn, false);
+    });
+  }
+
+  // ---- "Quên mã PIN / mật khẩu": asks Admin to reset; the answer is the same whether or not the account exists
+  function openForgot(kind, who) {
+    const what = kind === "email" ? "mật khẩu" : "mã PIN";
+    const label = { store: "Cửa hàng", dept: "Bộ phận", email: "Email công ty" }[kind];
+    const body = openModal(`
+      <h2 class="modal__title" id="modalTitle">Quên ${what}?</h2>
+      <p class="hint" style="margin:0 0 12px">Yêu cầu sẽ được gửi tới Admin. Admin đặt lại ${what} tạm và gửi cho bạn qua kênh nội bộ (Zalo / Teams / điện thoại). Bạn sẽ phải đổi ${what} ở lần đăng nhập tiếp theo.</p>
+      ${kind === "email" ? `<label class="field"><span class="field__label">${label} <span class="reqmark">*</span></span>
+        <input class="input" id="fgWho" type="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn" value="${esc(who)}"></label>`
+        : who ? `<div class="field"><span class="field__label">${label}</span><div class="pickedbox"><b>${esc(who)}</b></div></div>`
+        : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>${kind === "store" ? "Vui lòng chọn Thương hiệu, Tỉnh / Thành và Cửa hàng ở màn đăng nhập trước." : "Vui lòng chọn Bộ phận ở màn đăng nhập trước."}</div></div>`}
+      <label class="field" style="margin-top:12px"><span class="field__label">Ghi chú cho Admin <span class="en">· không bắt buộc</span></span>
+        <input class="input" id="fgNote" maxlength="200" placeholder="VD: Quản lý mới nhận cửa hàng, gọi Lan 09xx…"></label>
+      <div id="fgMsg" class="notice" style="margin-top:12px" hidden></div>
+      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button>
+        ${kind === "email" || who ? `<button class="btn btn--primary" type="button" id="fgGo">Gửi cho Admin</button>` : ""}</div>`);
+    const go = body.querySelector("#fgGo"); if (!go) return;
+    go.addEventListener("click", async () => {
+      const msg = body.querySelector("#fgMsg"), w = kind === "email" ? body.querySelector("#fgWho").value.trim() : who;
+      if (!w) { msg.className = "notice notice--err"; msg.textContent = "Vui lòng nhập email công ty."; msg.hidden = false; return; }
+      busy(go, true, "Đang gửi…");
+      const payload = { kind, note: body.querySelector("#fgNote").value }; payload[kind] = w;
+      const res = await api("forgot", { payload });
+      msg.className = "notice " + (res.ok ? "notice--ok" : "notice--err"); msg.innerHTML = `<span class="notice__icon">${res.ok ? "✓" : "!"}</span><div>${esc(res.ok ? res.message : res.error)}</div>`; msg.hidden = false;
+      if (res.ok) go.remove(); else busy(go, false);
     });
   }
 
@@ -1126,11 +1170,12 @@
       if (prev.unread < c.unread) state.inbox = null;
     }
   }
-  const ACT_ICON = { submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺" };
+  const ACT_ICON = { submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
   async function renderInbox(view) {
     const todo = isRequester() ? "" : (state.counts ? [
       state.counts.pending && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-go="approve"><b>${state.counts.pending}</b> yêu cầu chờ duyệt${state.counts.pendingUrgent ? ` · <span class="urgtag">${state.counts.pendingUrgent} gấp</span>` : ""}</button>` : "",
-      state.counts.toAssign && hasRole("ta", "ta_lead", "manager", "admin") ? `<button type="button" class="todo" data-go="shifts"><b>${state.counts.toAssign}</b> slot còn trống trong 14 ngày tới (phạm vi bạn xếp được)</button>` : ""].join("") : "");
+      state.counts.toAssign && hasRole("ta", "ta_lead", "manager", "admin") ? `<button type="button" class="todo" data-go="shifts"><b>${state.counts.toAssign}</b> slot còn trống trong 14 ngày tới (phạm vi bạn xếp được)</button>` : "",
+      state.counts.resets && hasRole("admin") ? `<button type="button" class="todo" data-go="admin"><b>${state.counts.resets}</b> tài khoản xin đặt lại mã PIN / mật khẩu</button>` : ""].join("") : "");
     const I = state.inbox;
     view.innerHTML = `
       <div class="listhead"><div><h1 class="page-title">Việc cần làm & thông báo</h1><p class="page-sub" style="margin:0">Cập nhật mỗi ${CFG.POLL_SECONDS || 60} giây khi trang đang mở.</p></div>
@@ -1141,12 +1186,13 @@
           <span class="inbox__icon" aria-hidden="true">${ACT_ICON[it.action] || "•"}</span>
           <span class="inbox__txt"><span>${esc(it.message)}${it.urgent && it.action === "submitted" ? ' <span class="urgtag">GẤP</span>' : ""}</span><span class="hint">${esc(it.at)} · ${esc(it.by || "")}</span></span>
         </button>`).join("") : `<p class="hint" style="padding:16px">Chưa có thông báo.</p>`}</div>`;
-    view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { state.taTab = b.dataset.go; renderHR(); }));
+    view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { if (b.dataset.go === "admin") state.admin = Object.assign(state.admin || { roleF: "", data: null }, { sec: "users" }); state.taTab = b.dataset.go; renderHR(); }));
     view.querySelector("#ibReload").addEventListener("click", () => { state.inbox = null; renderInbox(view); pollCounts(); });
     view.querySelector("#ibAll").addEventListener("click", async () => { await api("inbox_read", {}); state.inbox = null; await pollCounts(); renderInbox(view); });
     view.querySelectorAll("[data-ib]").forEach(b => b.addEventListener("click", async () => {
       const it = I.items.find(x => String(x.id) === b.dataset.ib); if (!it) return;
       if (!it.read) { api("inbox_read", { ids: [it.id] }).then(pollCounts); it.read = true; b.classList.remove("is-unread"); }
+      if (it.action === "reset_request" && hasRole("admin")) { state.taTab = "admin"; state.admin = Object.assign(state.admin || { roleF: "", data: null }, { sec: "users" }); renderHR(); return; }
       if (!it.ticket) return;
       if (isRequester()) { if (!state.list) await loadList(); const r = state.list && state.list.requests.find(x => x.id === it.ticket); if (r) openDetail(state.list, r.row); }
       else { const res = await api("list", { scope: "all", since: null }); if (res.ok) { const r = res.requests.find(x => x.id === it.ticket); if (r) openDetail(res, r.row); } }
@@ -1186,10 +1232,10 @@
 
   async function loadTA(silent) {
     const T = state.ta; T.loading = true; if (!silent) drawTA();
-    const [a, b] = await Promise.all([api("ta_shifts"), T.cands ? Promise.resolve({ ok: true, candidates: T.cands }) : api("ta_candidates")]);
+    const [a, b] = await Promise.all([api("ta_shifts"), T.cands ? Promise.resolve({ ok: true, candidates: T.cands, hours: T.hours, maxHoursMonth: T.maxH }) : api("ta_candidates")]);
     T.loading = false;
     if (a.ok) { T.shifts = a.shifts; T.today = a.today; T.from = a.from; } else if (!a.relogin) toast(a.error, true);
-    if (b.ok) T.cands = b.candidates; else if (!b.relogin) toast(b.error, true);
+    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 94); } else if (!b.relogin) toast(b.error, true);
     if (state.session && !silent) drawTA();
   }
 
@@ -1266,6 +1312,13 @@
     }));
     let person = pickMsnv ? (T.cands || []).find(c => c.msnv === pickMsnv) || (people[pickMsnv] ? { msnv: pickMsnv, name: people[pickMsnv].name, notInDb: true } : null) : null;
     let q = "", model = null, res = lastResult || null, saving = false;
+    // ---- monthly hours cap (Admin ▸ Cài đặt ▸ max_hours_month), counted over every ticket the person works on
+    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 94;
+    const hs = hoursSplit(x.start + "-" + x.end), hrs = Math.round((hs.day + hs.night) * 10) / 10;
+    const mLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
+    const usedOf = (msnv, mo) => Number(((T.hours || {})[msnv] || {})[mo] || 0);
+    const shiftMonths = [...new Set(Object.keys(x.dates).filter(d => d >= from && (x.dates[d].open > 0 || d >= today)).map(d => d.slice(0, 7)))].sort();
+    const hfmt = n => fmtN(n, 1);
 
     const held = () => new Set(person ? Object.keys(x.dates).filter(d => x.dates[d].people.some(p => p.msnv && p.msnv === person.msnv)) : []);
     const busyElsewhere = () => {
@@ -1278,7 +1331,9 @@
       return (T.cands || []).map(c => {
         const sameCity = cityKey(c.area) === sc || cityKey(c.area).indexOf(sc) >= 0 || sc.indexOf(cityKey(c.area)) >= 0 && c.area;
         const sameBrand = !!c.brand && (normTxt(c.brand) === brandFull || brandFull.indexOf(normTxt(c.brand)) >= 0 || normTxt(c.brand).indexOf(brandFull) >= 0);
-        return { c, score: (sameCity ? 2 : 0) + (sameBrand ? 1 : 0), sameCity, sameBrand };
+        const left = shiftMonths.map(mo => ({ mo, left: Math.max(0, cap - usedOf(c.msnv, mo)) }));
+        const noRoom = left.length && left.every(l => l.left < hrs);
+        return { c, score: (sameCity ? 2 : 0) + (sameBrand ? 1 : 0) - (noRoom ? 10 : 0), sameCity, sameBrand, left };
       }).filter(r => !t || normTxt([r.c.name, r.c.phone, r.c.msnv].join(" ")).indexOf(t) >= 0 || r.c.phone.indexOf(q.replace(/\D/g, "") || "~") >= 0)
         .sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name, "vi")).slice(0, 40);
     };
@@ -1310,6 +1365,7 @@
               <div class="hint">MSNV ${esc(person.msnv)}${person.phone ? ` · ${esc(person.phone)}` : ""}${person.cccd4 ? ` · CCCD ••••${esc(person.cccd4)}` : ""}</div>
               <div class="hint">${esc(person.area || "")}${person.brand ? " · " + esc(person.brand) : ""}${person.fp ? ' · <span class="st st--ok">đã có vân tay</span>' : ""}${person.notInDb ? ' · <span class="reqmark">không còn trong danh sách đã xác nhận</span>' : ""}</div></div>
             <button type="button" class="btn btn--ghost btn--sm" id="chgPerson">Đổi người</button></div>
+          <div class="hoursbox" id="taHours"></div>
           <h3 class="subhead">Ngày làm <span class="hint">· chọn để xếp, bỏ chọn để gỡ</span></h3>
           <div id="taCal"></div>
           <div id="taDiff" class="tadiff"></div>
@@ -1338,16 +1394,32 @@
       model = {
         simple: true, days: {}, month: (model && model.month) || firstOpen.slice(0, 7), focus: null, defaultHc: 1,
         first: from, last: lastDate, today: today,
-        can: iso => iso >= from && !!x.dates[iso] && (x.dates[iso].open > 0 || H.has(iso)),
-        badge: iso => !x.dates[iso] ? "" : H.has(iso) ? "✓" : x.dates[iso].open ? "còn " + x.dates[iso].open : "đủ",
-        cls: iso => [busy[iso] && !H.has(iso) ? "is-busy" : "", x.dates[iso] && !x.dates[iso].open && !H.has(iso) ? "is-full" : "", iso < today && x.dates[iso] ? "is-pastshift" : ""].join(" "),
+        can: iso => iso >= from && !!x.dates[iso] && (x.dates[iso].open > 0 || H.has(iso)) && fits(iso),
+        badge: iso => !x.dates[iso] ? "" : H.has(iso) ? "✓" : !x.dates[iso].open ? "đủ" : !fits(iso) ? "hết giờ" : "còn " + x.dates[iso].open,
+        cls: iso => [busy[iso] && !H.has(iso) ? "is-busy" : "", x.dates[iso] && !x.dates[iso].open && !H.has(iso) ? "is-full" : "", x.dates[iso] && x.dates[iso].open && !fits(iso) ? "is-cap" : "", iso < today && x.dates[iso] ? "is-pastshift" : ""].join(" "),
         hint: "Chạm hoặc <b>vuốt</b> để chọn ngày. Ngày viền cam = người này đã có ca khác trong phạm vi bạn thấy (hệ thống kiểm tra trùng giờ trên toàn bộ ca). Xếp bù ngày đã qua tối đa 30 ngày.",
-        legendHTML: '<span><i style="background:var(--wine)"></i>✓ Ngày xếp cho người này</span><span><i style="background:#fff;border:2px solid #E9B45A"></i>Đã có ca khác</span><span><i style="background:#EFEBE8"></i>Đủ người</span>'
+        legendHTML: '<span><i style="background:var(--wine)"></i>✓ Ngày xếp cho người này</span><span><i style="background:#fff;border:2px solid #E9B45A"></i>Đã có ca khác</span><span><i style="background:#EFEBE8"></i>Đủ người</span><span><i style="background:#FDECEA;border:1px dashed var(--err)"></i>Hết giờ trong tháng</span>'
       };
+      // projected hours in a month with the current selection (this ticket's held days are already in usedOf)
+      function projected(mo) {
+        const sel = model.days;
+        return usedOf(person.msnv, mo) - [...H].filter(d => d.slice(0, 7) === mo && !sel[d]).length * hrs
+          + Object.keys(sel).filter(d => !H.has(d) && d.slice(0, 7) === mo).length * hrs;
+      }
+      function fits(iso) { return !!model.days[iso] || H.has(iso) || projected(iso.slice(0, 7)) + hrs <= cap + 1e-9; }
+      function drawHours() {
+        const months = [...new Set(shiftMonths.concat(Object.keys(model.days).map(d => d.slice(0, 7))))].sort();
+        const el = body.querySelector("#taHours"); if (!el) return;
+        el.innerHTML = `<div class="hint"><b>Giờ đã xếp / tháng</b> (tối đa ${hfmt(cap)} giờ, tính mọi cửa hàng) · ca này <b>${hfmt(hrs)} giờ</b></div>
+          <div class="hoursrow">${months.map(mo => { const p = projected(mo), left = Math.max(0, cap - p), pctv = Math.min(100, p / cap * 100);
+            return `<div class="hourscell${left < hrs ? " is-low" : ""}"><div class="hourscell__top"><b>${mLabel(mo)}</b><span>${hfmt(p)}/${hfmt(cap)}h · còn <b>${hfmt(left)}h</b></span></div>
+              <div class="progress"><div class="progress__ok" style="width:${pctv}%"></div></div></div>`; }).join("")}</div>`;
+      }
       H.forEach(d => { model.days[d] = 1; });
       const busyTitle = Object.keys(busy).filter(d => !H.has(d));
       Calendar(body.querySelector("#taCal"), model, diff);
       function diff() {
+        drawHours();
         const sel = new Set(Object.keys(model.days)), add = [...sel].filter(d => !H.has(d)).sort(), rem = [...H].filter(d => !sel.has(d)).sort();
         const warn = add.filter(d => busy[d]);
         body.querySelector("#taDiff").innerHTML = (add.length || rem.length)
@@ -1363,6 +1435,7 @@
         saving = true; busy_(ev.currentTarget, true, "Đang lưu…");
         const r = await api("ta_save", { id: x.id, msnv: person.msnv, add: d.add, remove: d.rem });
         saving = false;
+        if (r.ok && r.msnv) { T.hours = T.hours || {}; T.hours[r.msnv] = r.hours || {}; if (r.maxHoursMonth) T.maxH = Number(r.maxHoursMonth); }
         if (!r.ok) { busy_(ev.currentTarget, false); const e = body.querySelector("#taErr"); e.textContent = r.error; e.hidden = false; return; }
         await loadTA(true);
         const nx = state.ta.shifts.find(s => s.code === code);
@@ -1379,7 +1452,7 @@
           <span style="flex:1;min-width:0"><span class="storeopt__name">${esc(r.c.name)}</span>
             <span class="storeopt__meta">${esc(r.c.msnv)} · ${esc(r.c.phone)} · CCCD ••••${esc(r.c.cccd4)}</span>
             <span class="storeopt__meta">${esc(r.c.area || "?")}${r.c.brand ? " · " + esc(r.c.brand) : ""}</span></span>
-          <span class="candtags">${r.sameCity ? "" : '<span class="tag tag--warn">khác khu vực</span>'}${r.sameBrand ? '<span class="tag tag--ok">đúng brand</span>' : ""}${r.c.fp ? '<span class="tag">vân tay</span>' : ""}</span>
+          <span class="candtags">${r.left.slice(0, 2).map(l => `<span class="tag ${l.left >= hrs ? "tag--ok" : "tag--warn"}" title="Giờ còn được xếp trong ${mLabel(l.mo)} (tối đa ${hfmt(cap)} giờ/tháng)">${l.left >= hrs ? `còn ${hfmt(l.left)}h ${mLabel(l.mo)}` : `hết giờ ${mLabel(l.mo)}`}</span>`).join("")}${r.sameCity ? "" : '<span class="tag tag--warn">khác khu vực</span>'}${r.sameBrand ? '<span class="tag tag--ok">đúng brand</span>' : ""}${r.c.fp ? '<span class="tag">vân tay</span>' : ""}</span>
         </button>`).join("") : `<div class="hint" style="padding:12px">Không tìm thấy ứng viên (chỉ người đã xác nhận thông tin và có MSNV).</div>`;
     }
     function resultHTML(r) {
@@ -1603,10 +1676,19 @@
     ({ users: adUsers, resp: adResp, mkt: adMkt, events: adEvents, reasons: adReasons, settings: adSettings, sync: adSync })[A.sec](el, A, reload);
   }
 
+  async function resetUser(p, done) {
+      const pin = p.role === "requester" && p.kind !== "audit", secret = randomSecret(pin ? "pin" : "pw");
+      if (!confirm(`Đặt lại ${pin ? "mã PIN" : "mật khẩu"} cho ${p.username}?\nMã tạm mới: ${secret}\nNgười dùng phải đổi khi đăng nhập.`)) return;
+      const res = await api("admin_user", { payload: { action: "reset", id: p.id, password: secret } });
+      if (res.ok && done) done();
+      if (res.ok) openModal(`<h2 class="modal__title">Đã đặt lại</h2><p>${esc(p.username)} · mã tạm: <b class="mono">${esc(secret)}</b></p><p class="hint">Gửi mã này cho người dùng qua kênh riêng.</p><div class="modal__actions"><button class="btn btn--primary" data-close>Đóng</button></div>`);
+      else toast(res.error, true);
+  }
   function adUsers(el, A, reload) {
     const P = A.data.profiles, leads = P.filter(p => p.role === "ta_lead" && p.active);
     const rows = P.filter(p => !A.roleF || p.role === A.roleF || (A.roleF === "requester" && p.role === "requester"));
     el.innerHTML = `
+      <div id="rsBox" hidden></div>
       <div class="toolbar">
         <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
         <button class="btn btn--primary btn--sm" type="button" id="uNew">+ Thêm tài khoản</button>
@@ -1655,13 +1737,31 @@
     el.querySelector("#uNew").addEventListener("click", () => form(null));
     el.querySelector("#uBulk").addEventListener("click", () => bulkImport(A, reload));
     el.querySelectorAll("[data-uedit]").forEach(b => b.addEventListener("click", () => form(A.data.profiles.find(p => p.id === b.dataset.uedit))));
-    el.querySelectorAll("[data-ureset]").forEach(b => b.addEventListener("click", async () => {
-      const p = A.data.profiles.find(x => x.id === b.dataset.ureset), pin = p.role === "requester" && p.kind !== "audit", secret = randomSecret(pin ? "pin" : "pw");
-      if (!confirm(`Đặt lại ${pin ? "mã PIN" : "mật khẩu"} cho ${p.username}?\nMã tạm mới: ${secret}\nNgười dùng phải đổi khi đăng nhập.`)) return;
-      const res = await api("admin_user", { payload: { action: "reset", id: p.id, password: secret } });
-      if (res.ok) openModal(`<h2 class="modal__title">Đã đặt lại</h2><p>${esc(p.username)} · mã tạm: <b class="mono">${esc(secret)}</b></p><p class="hint">Gửi mã này cho người dùng qua kênh riêng.</p><div class="modal__actions"><button class="btn btn--primary" data-close>Đóng</button></div>`);
-      else toast(res.error, true);
-    }));
+    el.querySelectorAll("[data-ureset]").forEach(b => b.addEventListener("click", () => resetUser(A.data.profiles.find(x => x.id === b.dataset.ureset))));
+    // ---- "Quên mã PIN / mật khẩu" requests from the sign-in screen
+    const box = el.querySelector("#rsBox");
+    const drawResets = list => {
+      if (!box) return;
+      box.hidden = !list.length; if (!list.length) { box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="card pad resetcard"><h2 class="section__title">🔑 Xin đặt lại mã PIN / mật khẩu <span class="tab__count tab__count--hot">${list.length}</span></h2>
+        <p class="hint" style="margin:0 0 10px">Gửi từ màn hình đăng nhập. Kiểm tra đúng người (gọi lại cửa hàng / người dùng) trước khi gửi mã tạm.</p>
+        ${list.map(r => `<div class="personrow"><div><div class="personrow__name">${esc(r.name)} <span class="hint">· ${esc(r.username)}</span></div>
+          <div class="hint">${esc(r.at)}${r.times > 1 ? ` · gửi ${r.times} lần` : ""}${r.note ? " · " + esc(r.note) : ""}</div></div>
+          <div style="display:flex;gap:6px"><button class="btn btn--primary btn--sm" type="button" data-rsdo="${esc(r.profileId)}">Đặt lại</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-rsno="${esc(r.profileId)}">Bỏ qua</button></div></div>`).join("")}</div>`;
+      box.querySelectorAll("[data-rsdo]").forEach(b => b.addEventListener("click", () => {
+        const p = A.data.profiles.find(x => x.id === b.dataset.rsdo); if (!p) return toast("Không tìm thấy tài khoản.", true);
+        resetUser(p, async () => { await api("admin_reset_done", { id: p.id, how: "reset" }); A.resets = A.resets.filter(x => x.profileId !== p.id); drawResets(A.resets); pollCounts(); });
+      }));
+      box.querySelectorAll("[data-rsno]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm("Bỏ qua yêu cầu này (không đặt lại)?")) return;
+        const res = await api("admin_reset_done", { id: b.dataset.rsno, how: "dismissed" });
+        if (!res.ok) return toast(res.error, true);
+        A.resets = A.resets.filter(x => x.profileId !== b.dataset.rsno); drawResets(A.resets); pollCounts();
+      }));
+    };
+    if (A.resets) drawResets(A.resets);
+    api("admin_resets").then(r => { if (r.ok) { A.resets = r.requests; if (document.body.contains(el)) drawResets(A.resets); } });
     el.querySelector("#uStores").addEventListener("click", () => {
       const body = openModal(`<h2 class="modal__title" id="modalTitle">Tạo tài khoản cho cửa hàng chưa có</h2>
         <p class="hint" style="margin:0 0 10px">Mỗi cửa hàng đang mở chưa có tài khoản sẽ được tạo 1 tài khoản. Cửa hàng phải đổi PIN ở lần đăng nhập đầu.</p>
@@ -1933,7 +2033,9 @@
   }
 
   const SETTING_HELP = {
-    urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
+    urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
+    max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
+    max_hours_month: "Số giờ tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 94)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Liên hệ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"

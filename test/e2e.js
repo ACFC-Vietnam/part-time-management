@@ -97,7 +97,10 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.waitForSelector("[data-ta-open]"); await snap("ta-shifts");
   ok(/FT đang tuyển\s*2/.test(await page.locator(`.req:has([data-ta-open="${code1}"]) .ftchip`).innerText()), "TA card shows FT count");
   await page.click(`[data-ta-open="${code1}"]`); await page.waitForSelector("#candList");
-  await page.fill("#candQ", "ANH"); await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
+  await page.fill("#candQ", "ANH");
+  ok(/còn 94h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
+  await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
+  ok(/tối đa 94 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
   await page.click(`#taCal [data-day="${D(1)}"]`); await page.click(`#taCal [data-day="${D(6)}"]`);
   await page.click("#taSave"); await page.waitForSelector(".notice--ok"); ok((await page.locator("#modalBody").innerText()).includes("đã xếp 2 ngày"), "TA saved 2 days"); await snap("ta-saved");
   await page.click("#modalBody [data-close]");
@@ -201,6 +204,28 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   // wrong PIN
   await logout(); await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "NIK"); await page.selectOption("#fCity", "Hồ Chí Minh");
   await page.fill("#fPin", "222222"); await page.click("#loginBtn"); await page.waitForTimeout(500); ok((await page.locator("#loginErr").innerText()).includes("Sai"), "old PIN refused");
+
+  // ---------- 15-day cap, forgot PIN → Admin
+  console.log("• caps + forgot");
+  await page.goto(BASE); await page.waitForSelector(".login");
+  await loginStore("OWNDAYS SAIGON CENTER HCM", "111111"); await page.waitForSelector("#cal");
+  await page.click('[data-shift="09:00-17:00"]');
+  await page.click('#cal [data-quick="all"]'); await page.click('#cal [data-nav="1"]'); await page.click('#cal [data-quick="all"]');
+  await page.waitForTimeout(200);
+  ok((await page.locator("#cal .calcount").innerText()).includes("15/15") && await page.locator("#capNotice").isVisible(), "calendar stops at 15 days with a warning");
+  ok(/Tối đa 15 ngày/.test(await toastText()), "toast explains the 15-day cap"); await snap("cap-15");
+  await logout();
+  await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "ODS"); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", "OWNDAYS SAIGON CENTER HCM");
+  await page.click("#forgotBtn"); await page.fill("#fgNote", "Quản lý mới nhận ca, gọi 0901000000"); await page.click("#fgGo");
+  await page.waitForSelector("#fgMsg.notice--ok"); ok(/Đã gửi yêu cầu tới Admin/.test(await page.locator("#fgMsg").innerText()), "forgot PIN sent to Admin"); await snap("forgot");
+  await page.click("#modalBody [data-close]");
+  await page.click("#backGroup"); await loginHR("admin", "admin12345");
+  await page.click('[data-tatab="inbox"]'); await page.waitForSelector('[data-go="admin"]');
+  ok(/xin đặt lại/.test(await page.locator('[data-go="admin"]').innerText()), "admin to-do shows reset request");
+  await page.click('[data-go="admin"]'); await page.waitForSelector("#rsBox .personrow"); await snap("admin-resets");
+  ok((await page.locator("#rsBox").innerText()).includes("Quản lý mới nhận ca"), "admin sees the request with its note");
+  await page.click("#rsBox [data-rsno]"); await page.waitForTimeout(500); ok(await page.locator("#rsBox").isHidden(), "dismissed request leaves the list");
+  await logout();
 
   const real = errors.filter(e => !/favicon|fonts.g/.test(e));
   ok(real.length === 0, "no console errors: " + real.join(" | "));

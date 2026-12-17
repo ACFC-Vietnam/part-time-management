@@ -235,6 +235,44 @@ async function seed() {
   r = (await db.query("select distinct ft_at_submit from public.mirror_slots where ticket_id = $1", [tf])).rows; ok(r.length === 1 && r[0].ft_at_submit === 2, "mirror carries snapshot", r);
   await as("hrbp", "pt_cancel", [tf, "test cleanup"]); await as("hrbp", "pt_decide", [tpool, false, "test cleanup"]);
 
+  console.log("• caps (0011): 15 days per ticket, hours per month");
+  r = await as("st_ods", "pt_meta"); ok(r.maxDays === 15 && Number(r.maxHoursMonth) === 94, "meta has both caps", { d: r.maxDays, h: r.maxHoursMonth });
+  const many = n => { const o = {}; for (let i = 0; i < n; i++) o[D(20 + i)] = 1; return o; };
+  r = await as("st_ods", "pt_submit", [{ ...base, days: many(16) }]); ok(!r.ok && /Tối đa 15 ngày/.test(r.error) && /16 ngày/.test(r.error), "16 days refused", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, days: many(15) }]); ok(r.ok && r.days === 15, "15 days accepted", r); const t15 = r.id;
+  const back = n => { const o = {}; for (let i = 1; i <= n; i++) o[D(-i)] = 1; return o; };
+  r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", backdateRef: "x", days: back(16) }]); ok(!r.ok && /Tối đa 15 ngày/.test(r.error), "Nhập bù capped too", r);
+  r = await as("admin", "pt_admin_setting_save", ["max_days_per_ticket", "abc"]); ok(!r.ok, "days cap must be a number", r);
+  r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 0]); ok(!r.ok, "hours cap must be > 0", r);
+  r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 20]); ok(r.ok, "admin sets hours cap to 20", r);
+  await as("hrbp", "pt_decide", [t15, true, null]);
+  // 09:00–17:00 = 8 h: two days fit in 20 h, the third would make 24 h
+  const m0 = D(20).slice(0, 7), sameMonth = Object.keys(many(15)).filter(d => d.slice(0, 7) === m0).slice(0, 3);
+  r = await as("ta1", "pt_ta_save", [t15, "800104", sameMonth, []]);
+  ok(r.ok && r.added.length === 2 && /Vượt 20 giờ\/tháng/.test(r.fails[sameMonth[2]] || "") && /còn 4 giờ/.test(r.fails[sameMonth[2]] || ""), "3rd 8-h day in a month refused at 20 h", r);
+  ok(Number(r.hours[m0]) === 16 && Number(r.maxHoursMonth) === 20, "save returns hours used", r.hours);
+  r = await as("ta1", "pt_ta_candidates"); ok(r.ok && Number(r.hours["800104"][m0]) === 16 && Number(r.maxHoursMonth) === 20, "candidates carry hours per month", r.hours && r.hours["800104"]);
+  r = await as("ta1", "pt_ta_save", [t15, "800104", [sameMonth[2]], [sameMonth[0]]]); ok(r.ok && r.added.length === 1 && r.removed.length === 1, "releasing a day frees its hours", r);
+  r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 94]); ok(r.ok, "cap back to 94");
+  await as("hrbp", "pt_cancel", [t15, "test cleanup"]);
+
+  console.log("• forgot PIN / password (0012)");
+  r = await as("anon", "pt_forgot", [{ kind: "store", store: "OWNDAYS SAIGON CENTER HCM", note: "Quản lý mới, không biết PIN" }]);
+  ok(r.ok && /Đã gửi yêu cầu tới Admin/.test(r.message), "anon store asks for a reset", r);
+  r = await as("anon", "pt_forgot", [{ kind: "store", store: "OWNDAYS SAIGON CENTER HCM" }]); ok(r.ok && r.again, "same store within 15 min is throttled", r);
+  r = await as("anon", "pt_forgot", [{ kind: "email", email: "NOBODY@acfc.com.vn" }]); ok(r.ok && /Đã gửi yêu cầu tới Admin/.test(r.message) && !r.again, "unknown account gets the same answer", r);
+  r = await as("anon", "pt_forgot", [{ kind: "email", email: "" }]); ok(!r.ok && /email/.test(r.error), "email required", r);
+  r = await as("anon", "pt_forgot", [{ kind: "email", email: "HRBP" }]); ok(r.ok, "HR account by username", r);
+  r = await as("admin", "pt_inbox"); ok(r.items.filter(i => i.action === "reset_request").length === 2 && r.items.some(i => /User st_ods \(st-ods\) quên mã PIN.*Quản lý mới/.test(i.message)), "admins get 2 alerts, not the unknown one", r.items.filter(i => i.action === "reset_request").map(i => i.message));
+  r = await as("hrbp", "pt_inbox"); ok(!r.items.some(i => i.action === "reset_request"), "non-admins get no reset alert");
+  r = await as("admin", "pt_counts"); ok(r.resets === 2, "admin counts open resets", r);
+  r = await as("hrbp", "pt_admin_resets"); ok(!r.ok, "only admin lists resets");
+  r = await as("admin", "pt_admin_resets"); ok(r.ok && r.requests.length === 2 && r.requests.some(x => x.username === "st-ods" && x.note === "Quản lý mới, không biết PIN"), "admin lists open resets", r.requests);
+  r = await as("admin", "pt_admin_reset_done", [U.st_ods, "reset"]); ok(r.ok && r.closed === 1, "mark store reset done", r);
+  r = await as("admin", "pt_admin_resets"); ok(r.requests.length === 1, "one left");
+  r = await as("admin", "pt_counts"); ok(r.resets === 1 && r.unread >= 0, "count drops");
+  r = await sqlAs("st_ods", "select * from public.reset_requests"); ok(r.error && /permission/.test(r.error), "no direct table read", r);
+
   console.log("• admin");
   r = await as("hrbp", "pt_admin_data"); ok(!r.ok, "non-admin denied");
   r = await as("admin", "pt_admin_data"); ok(r.ok && r.profiles.length === 11 && r.responsibilities.length === 6, "admin data", r.profiles && r.profiles.length);

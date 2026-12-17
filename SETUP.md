@@ -6,10 +6,10 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 | Folder | What it is |
 |---|---|
 | `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
-| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0010`). |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0012`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
 | `apps-script/` | Google-side sync: stores, part-timers and open full-time requests hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
-| `test/` | Local test kit: 117 database scenarios, 12 import/mirror checks, and a 55-step browser walkthrough per device. |
+| `test/` | Local test kit: 143 database scenarios, 12 import/mirror checks, and a 63-step browser walkthrough per device. |
 
 ## Where data lives
 - **Supabase (Singapore, free plan):** stores, part-timers (MSNV, name, city, phone, **last 4 of CCCD only**), accounts, tickets, slots, assignments, inbox.
@@ -107,6 +107,10 @@ Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the stor
   - Any HRBP accepts or rejects the whole ticket. A reject needs a reason.
   - Pending days expire when their date passes.
   - The ticket expires when no future days are left. The daily job runs at 00:05.
+- **Caps (17/12, Admin ▸ Cài đặt):**
+  - `max_days_per_ticket` = **15** days per request, for requesters and HRBP Nhập bù. The calendar stops at 15 with a warning.
+  - `max_hours_month` = **94** hours per part-timer per calendar month, counted over every assignment on every ticket (shift length, overnight included). TA sees hours left per month on each candidate and on the chosen person; days that would go over are locked, and the server refuses them day by day.
+- **Forgot PIN / password (17/12):** a "Quên…" link under every sign-in form sends a request to Admin (inbox alert + list in Admin ▸ Tài khoản with Đặt lại / Bỏ qua). The answer is the same whether or not the account exists; one request per login every 15 minutes.
 - **Changes:** more headcount = a new ticket.
   - Requesters can reduce or cancel with a reason, but **not below the filled count**.
   - HRBP, Manager and Admin can reduce or cancel with a reason. This **releases** the people already assigned.
@@ -127,7 +131,7 @@ Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the stor
   | Requester | own tickets | creates, reduces, cancels |
 
 - **Assignment checks:** a person can't overlap another shift (overnight shifts included), can't be added twice, and can't take a slot that is already full.
-- **Passwords:** self-serve **Đổi mật khẩu / PIN**. A change is forced at first login and after an Admin reset. PINs are 6 digits; HR passwords are at least 8 characters.
+- **Passwords:** self-serve **Đổi mật khẩu / PIN**; forgotten ones go to Admin through "Quên…" on the sign-in screen. A change is forced at first login and after an Admin reset. PINs are 6 digits; HR passwords are at least 8 characters.
 - **Notifications:** in-site only (bell + Việc cần làm), refreshed every 60 s. No email yet.
 
 ## Known limits / next

@@ -489,3 +489,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kpi--ft .kpi__value { color: #23466F; }
 @media (min-width: 760px) and (max-width: 1099px) { .kpis--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .kpis--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* ---- caps (0011): days per request, hours per part-timer per month */
+.legend .calcount { font-weight: 600; color: var(--ink-2); }
+.legend .calcount.is-full { color: var(--warn); }
+.hoursbox { margin-top: 10px; }
+.hoursrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 6px; }
+.hourscell { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hourscell.is-low { border-color: #F3C4BF; background: var(--err-50); }
+.hourscell__top { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.hourscell .progress { height: 6px; }
+.hourscell.is-low .progress__ok { background: var(--err); }
+.day.is-cap { background: var(--err-50); border: 1px dashed var(--err); color: var(--err); }
+.tag--err { background: var(--err-50); color: var(--err); }
+
+/* ---- forgot PIN / password (0012) */
+.pickedbox { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.resetcard { border-color: #F1D6DB; margin-bottom: 14px; }
+.resetcard .personrow { align-items: center; }
