@@ -218,7 +218,10 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('#cal [data-quick="all"]'); await page.click('#cal [data-nav="1"]'); await page.click('#cal [data-quick="all"]');
   await page.waitForTimeout(200);
   ok((await page.locator("#cal .calcount").innerText()).includes("15/15") && await page.locator("#capNotice").isVisible(), "calendar stops at 15 days with a warning");
-  ok(/Tối đa 15 ngày/.test(await toastText()), "toast explains the 15-day cap"); await snap("cap-15");
+  ok((await toastText()).trim() === "Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu.", "toast: exact 15-day message");
+  ok((await page.locator("#capNotice").innerText()).trim() === "⚠\nCửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu." || /^⚠?\s*Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu\.$/.test((await page.locator("#capNotice").innerText()).trim()), "warning has only the one sentence, no suggestion");
+  ok((await page.locator("#cal .day.is-capped[disabled]").count()) > 0 && await page.locator('#cal [data-quick="all"]').isDisabled(), "other days and quick-add are disabled at 15");
+  await snap("cap-15");
   await logout();
   await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "ODS"); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", "OWNDAYS SAIGON CENTER HCM");
   await page.click("#forgotBtn"); await page.fill("#fgNote", "Quản lý mới nhận ca, gọi 0901000000"); await page.click("#fgGo");

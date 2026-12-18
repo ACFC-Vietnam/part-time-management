@@ -100,7 +100,7 @@
     const maxDays = model.simple ? 0 : (model.maxDays !== undefined ? model.maxDays : state.meta.maxDays || 0);
     const nSel = () => Object.keys(model.days).filter(k => model.days[k] > 0).length;
     const room = () => maxDays ? maxDays - nSel() : Infinity;
-    const capMsg = () => `Tối đa ${maxDays} ngày cho một yêu cầu. Cần thêm ngày? Gửi yêu cầu này trước rồi tạo thêm một yêu cầu khác.`;
+    const capMsg = () => `Cửa hàng chỉ được chọn tối đa ${maxDays} ngày cho mỗi yêu cầu.`;
     const months = () => {
       const out = []; let d = toDate(model.first.slice(0, 7) + "-01"); const end = toDate(model.last.slice(0, 7) + "-01");
       while (d <= end) { out.push(isoOf(d).slice(0, 7)); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); }
@@ -124,9 +124,10 @@
         const locked = !can && model.editMode && hc > 0 && past;
         const back = can && past && !model.simple;   // backdate day
         const info = model.info ? model.info(iso) : null;
-        const cls = ["day", hc ? "is-on" : "", back ? "is-back" : "", iso === model.today ? "is-today" : "", model.focus === iso ? "is-focus" : "", locked ? "is-locked" : "", model.cls ? model.cls(iso) : ""].join(" ");
+        const capped = can && !hc && maxDays && room() <= 0;   // 15 days chosen: no more new days
+        const cls = ["day", hc ? "is-on" : "", back ? "is-back" : "", capped ? "is-capped" : "", iso === model.today ? "is-today" : "", model.focus === iso ? "is-focus" : "", locked ? "is-locked" : "", model.cls ? model.cls(iso) : ""].join(" ");
         const label = `${DOW_FULL[toDate(iso).getDay()]} ${dm(iso)}${hc ? ", " + hc + " người" : ""}${info && info.filled ? ", đã xếp " + info.filled : ""}`;
-        cells += `<button type="button" class="${cls}" data-day="${iso}" ${can || locked ? "" : "disabled"} ${locked ? 'aria-disabled="true"' : ""} aria-pressed="${hc ? "true" : "false"}" aria-label="${label}">` +
+        cells += `<button type="button" class="${cls}" data-day="${iso}" ${(can && !capped) || locked ? "" : "disabled"} ${locked ? 'aria-disabled="true"' : ""} aria-pressed="${hc ? "true" : "false"}" aria-label="${label}">` +
           (model.simple ? `${d}${model.badge && model.badge(iso) ? `<span class="day__hc">${model.badge(iso)}</span>` : ""}`
             : `${d}${hc ? `<span class="day__hc">×${hc}</span>` : ""}${info && info.filled ? '<span class="day__dot"></span>' : ""}`) + `</button>`;
       }
@@ -163,13 +164,13 @@
               <button type="button" class="btn btn--ghost btn--sm" data-act="unselect">Bỏ ngày</button></div>
           </div>` : `<div class="hint" style="margin-top:10px"><b>Vuốt</b> qua nhiều ngày để chọn liền (vuốt từ ngày đã chọn để bỏ). Chạm 1 ngày để chọn, chạm lại để chỉnh số người, lần thứ ba để bỏ. Chạm “T2…CN” để chọn cả cột.</div>`}
         <div class="cal__quick">
-          <button type="button" class="btn btn--ghost btn--sm" data-quick="weekend">+ T7 & CN tháng này</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-quick="weekday">+ T2–T6 tháng này</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-quick="all">+ Cả tháng</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-quick="weekend" ${room() <= 0 ? "disabled" : ""}>+ T7 & CN tháng này</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-quick="weekday" ${room() <= 0 ? "disabled" : ""}>+ T2–T6 tháng này</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-quick="all" ${room() <= 0 ? "disabled" : ""}>+ Cả tháng</button>
           <button type="button" class="btn btn--ghost btn--sm" data-quick="clear">Xóa tháng này</button>
         </div>
         ${maxDays && nSel() >= maxDays ? `<div class="notice ${nSel() > maxDays ? "notice--err" : "notice--warn"}" id="capNotice" style="margin-top:10px"><span class="notice__icon">⚠</span><div>${nSel() > maxDays
-            ? `Đang chọn <b>${nSel()}</b> ngày, vượt mức tối đa <b>${maxDays}</b> ngày cho một yêu cầu. Vui lòng bỏ bớt ngày.` : `Đã chọn đủ <b>${maxDays}</b> ngày, mức tối đa cho một yêu cầu. ${capMsg().split(". ").slice(1).join(". ")}`}</div></div>` : ""}
+            ? `Đang chọn <b>${nSel()}</b> ngày, vượt mức tối đa <b>${maxDays}</b> ngày cho một yêu cầu. Vui lòng bỏ bớt ngày.` : capMsg()}</div></div>` : ""}
         <div class="legend">${maxDays ? `<span class="calcount${nSel() >= maxDays ? " is-full" : ""}">Đã chọn <b>${nSel()}/${maxDays}</b> ngày</span>` : ""}<span><i style="background:var(--wine)"></i>Đã chọn (×số người)</span>${model.minDay && model.minDay < model.today ? '<span><i style="background:var(--back)"></i>Ngày đã qua (backdate)</span>' : ""}${model.info ? '<span><i style="background:var(--ok);border-radius:50%"></i>Đã có người được xếp</span>' : ""}${model.editMode ? '<span><i style="background:#B79199"></i>Ngày đã qua (không sửa)</span>' : ""}</div>`;
     }
 

@@ -533,3 +533,6 @@ body.has-selbar #view { padding-bottom: 90px; }
 .userow__m { font-weight: 700; color: var(--muted); }
 .userow__ok b { color: var(--ok, #1E7A4C); }
 .usetable th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 8px; }
+
+/* 15-day cap reached: unselected days are greyed out and cannot be picked */
+.day.is-capped, .day.is-capped:hover { background: #EEEAE7; color: #B8AFAB; border-color: transparent; cursor: not-allowed; }

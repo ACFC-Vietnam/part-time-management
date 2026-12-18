@@ -6,7 +6,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 | Folder | What it is |
 |---|---|
 | `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
-| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0014`). |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0015`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
 | `apps-script/` | Google-side sync: stores, part-timers and open full-time requests hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
 | `test/` | Local test kit: 149 database scenarios, 12 import/mirror checks, and a 70-step browser walkthrough per device. |
@@ -108,7 +108,7 @@ Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the stor
   - Pending days expire when their date passes.
   - The ticket expires when no future days are left. The daily job runs at 00:05.
 - **Caps (17/12, Admin ▸ Cài đặt):**
-  - `max_days_per_ticket` = **15** days per request, for requesters and HRBP Nhập bù. The calendar stops at 15 with a warning.
+  - `max_days_per_ticket` = **15** days per request, for requesters and HRBP Nhập bù. At 15 the other days and the quick-add buttons are disabled and the only message is “Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu.” (no suggestion to split; server says the same, `0015`).
   - `max_hours_month` = **94** hours per part-timer per calendar month, counted over every assignment on every ticket (shift length, overnight included). TA sees hours left per month on each candidate and on the chosen person; days that would go over are locked, and the server refuses them day by day.
 - **Forgot PIN / password (17/12):** a "Quên…" link under every sign-in form sends a request to Admin (inbox alert + list in Admin ▸ Tài khoản with Đặt lại / Bỏ qua). The answer is the same whether or not the account exists; one request per login every 15 minutes.
 - **Store usage on the ticket (18/12, `0014`):** HRBP, Manager and Admin see, for each month the ticket's days fall in, the part-time shifts the store has requested that month (people × days on its pending + approved tickets, this one included, after reductions) and what TA has assigned (active shifts and distinct part-timers). Shown on the request card and as a table in Chi tiết. An audit pool counts the audit pools sharing a store. TA and requesters do not get it. If `0002` or `0010` is re-run, re-run `0014` after.

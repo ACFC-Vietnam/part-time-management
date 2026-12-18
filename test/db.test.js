@@ -262,10 +262,10 @@ async function seed() {
   console.log("• caps (0011): 15 days per ticket, hours per month");
   r = await as("st_ods", "pt_meta"); ok(r.maxDays === 15 && Number(r.maxHoursMonth) === 94, "meta has both caps", { d: r.maxDays, h: r.maxHoursMonth });
   const many = n => { const o = {}; for (let i = 0; i < n; i++) o[D(20 + i)] = 1; return o; };
-  r = await as("st_ods", "pt_submit", [{ ...base, days: many(16) }]); ok(!r.ok && /Tối đa 15 ngày/.test(r.error) && /16 ngày/.test(r.error), "16 days refused", r);
+  r = await as("st_ods", "pt_submit", [{ ...base, days: many(16) }]); ok(!r.ok && r.error === "Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu.", "16 days refused, exact message", r);
   r = await as("st_ods", "pt_submit", [{ ...base, days: many(15) }]); ok(r.ok && r.days === 15, "15 days accepted", r); const t15 = r.id;
   const back = n => { const o = {}; for (let i = 1; i <= n; i++) o[D(-i)] = 1; return o; };
-  r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", backdateRef: "x", days: back(16) }]); ok(!r.ok && /Tối đa 15 ngày/.test(r.error), "Nhập bù capped too", r);
+  r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", backdateRef: "x", days: back(16) }]); ok(!r.ok && /tối đa 15 ngày cho mỗi yêu cầu/.test(r.error), "Nhập bù capped too", r);
   r = await as("admin", "pt_admin_setting_save", ["max_days_per_ticket", "abc"]); ok(!r.ok, "days cap must be a number", r);
   r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 0]); ok(!r.ok, "hours cap must be > 0", r);
   r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 20]); ok(r.ok, "admin sets hours cap to 20", r);
