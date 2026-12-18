@@ -2,3 +2,5 @@ node_modules/
 test/shots/
 test/package-lock.json
 .DS_Store
+test/guide/shots/
+test/guide/assetmap.json
