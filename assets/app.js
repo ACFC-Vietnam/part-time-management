@@ -31,7 +31,7 @@
   const state = { meta: null, session: null, list: null, listLoading: false, tab: "new", draft: null, showAll: false, counts: null, inbox: null, hr: null, admin: null };
 
   function newDraft() {
-    return { type: "normal", eventId: null, start: "", end: "", note: "", reason: "", urgentReason: "", stores: [], days: {}, month: state.meta.firstDate.slice(0, 7), focus: null, defaultHc: 1 };
+    return { type: "normal", eventId: null, position: "", start: "", end: "", note: "", reason: "", urgentReason: "", stores: [], days: {}, month: state.meta.firstDate.slice(0, 7), focus: null, defaultHc: 1 };
   }
 
   // ---------------------------------------------------------------- API
@@ -280,15 +280,16 @@
 
   // ---------------------------------------------------------------- LOGIN
   const sess = () => state.session.session;
-  const REQ_ROLES = ["store", "audit", "dept"];
+  const REQ_ROLES = ["store", "audit", "dept", "project"];
   const isRequester = () => REQ_ROLES.indexOf(sess().role) >= 0;
   const isAudit = () => sess().role === "audit";                // audit pool: chọn nhiều cửa hàng
   const isDept = () => sess().role === "dept";                  // Marketing: chọn 1 cửa hàng
+  const isProject = () => sess().role === "project";            // Operations Project Team: Sale Project do HR tạo
   const pickStores = () => isAudit() || isDept();
   const isSP = () => state.draft && state.draft.type === "sale_project";
   const scopeOf = () => isSP() ? "sale_project" : isAudit() ? "audit" : isDept() ? "marketing" : "store";
   const reasonsFor = scope => (state.meta.reasons || []).filter(r => r.scope === "all" || r.scope === (scope || scopeOf()));
-  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận" };
+  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
   const hasRole = (...r) => r.indexOf(sess().role) >= 0;
   const STATE_LABEL = { pending: "Chờ HRBP duyệt", approved: "Đã duyệt", rejected: "Từ chối", cancelled: "Đã hủy", expired: "Hết hạn" };
   const TYPE_LABEL = { store: "Cửa hàng", audit: "Audit", marketing: "Marketing", sale_project: "Sale Project" };
@@ -296,6 +297,7 @@
   const ICON_STORE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/></svg>';
   const ICON_TA = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 11l2 2 3.5-3.5"/></svg>';
  const ICON_DEPT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>';
+  const ICON_SP = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M12 7.5v.01"/></svg>';
   const ICON_AUDIT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 12l2 2 4-4"/><path d="M9 17h6"/></svg>';
 
   function renderLogin(group) {
@@ -316,6 +318,7 @@
             ${card("store", ICON_STORE, "Cửa hàng", "Store · yêu cầu Part-time cho cửa hàng của mình")}
             ${card("audit", ICON_AUDIT, "Finance / Audit", "Yêu cầu Part-time kiểm kê cho nhóm cửa hàng (cùng miền)")}
             ${card("dept", ICON_DEPT, "Marketing", "Yêu cầu Event Staff cho sự kiện tại cửa hàng")}
+            ${card("project", ICON_SP, "Sale Project · Project Team", "Operations · yêu cầu Cashier, Project Team… cho Sale Project do HR tạo")}
           </div>
         </div>
         <div class="zone__sep" role="separator"><span>HR</span></div>
@@ -333,10 +336,10 @@
       }));
       return;
     }
-    const audit = group === "audit" || group === "ta";   // nhân viên: tài khoản + mật khẩu
+    const audit = group === "audit" || group === "ta" || group === "project";   // nhân viên: email công ty + mật khẩu
     const dept = group === "dept";
-    const gIcon = group === "ta" ? ICON_TA : group === "audit" ? ICON_AUDIT : dept ? ICON_DEPT : ICON_STORE;
-    const gTitle = group === "ta" ? "HR Log in" : group === "audit" ? "Finance / Audit" : dept ? "Marketing" : "Cửa hàng";
+    const gIcon = group === "ta" ? ICON_TA : group === "audit" ? ICON_AUDIT : group === "project" ? ICON_SP : dept ? ICON_DEPT : ICON_STORE;
+    const gTitle = group === "ta" ? "HR Log in" : group === "audit" ? "Finance / Audit" : group === "project" ? "Sale Project · Project Team" : dept ? "Marketing" : "Cửa hàng";
     let last = ""; try { last = localStorage.getItem(audit ? KEY_LAST_NAME : dept ? KEY_LAST_DEPT : KEY_LAST) || ""; } catch (x) { /* storage blocked */ }
     const lastRow = m.stores.find(s => s[2] === last);
     const brands = [...new Set(m.stores.map(s => s[0]))].sort();
@@ -453,7 +456,7 @@
     const s = sess();
     document.getElementById("storeChip").hidden = false; document.body.classList.add("is-auth");
     if (!isRequester()) { renderHR(); return; }
-    document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : s.brand + " · " + s.city;
+    document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : isProject() ? "Project Team" : s.brand + " · " + s.city;
     document.getElementById("chipStore").textContent = s.role === "store" ? s.store : s.name;
     if (!state.draft) state.draft = newDraft();
     const upcoming = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : null;
@@ -505,20 +508,39 @@
 
   function renderNew() {
     const d = state.draft, m = state.meta, view = document.getElementById("view"), multi = pickStores();
-    const events = isAudit() ? [] : (m.events || []);
-    if (isSP() && !activeEvent()) { d.type = "normal"; d.eventId = null; }
+    const events = isAudit() ? [] : (m.events || []), proj = isProject();
+    if (proj) {
+      d.type = "sale_project";
+      if (d.eventId && !events.some(e => String(e.id) === String(d.eventId))) d.eventId = null;
+      if (!d.eventId && events.length === 1) { d.eventId = String(events[0].id); const w0 = windowOf(); if (d.month < w0.first.slice(0, 7) || d.month > w0.last.slice(0, 7)) d.month = w0.first.slice(0, 7); }
+      if (!events.length) {
+        view.innerHTML = `<h1 class="page-title">Yêu cầu Part-time · Sale Project</h1>
+          <div class="card empty"><div class="empty__icon">ⓘ</div><div>Chưa có Sale Project nào đang mở.<br><span class="hint">HR (HRBP / Manager) tạo và bật Sale Project trước, sau đó Project Team mới gửi yêu cầu được. Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</span></div></div>`;
+        return;
+      }
+    } else if (isSP() && !activeEvent()) { d.type = "normal"; d.eventId = null; }
     const used = state.list ? [...new Set(state.list.requests.filter(r => r.start && r.end).map(r => r.start + "-" + r.end))] : [];
     const quick = [...used.map(x => ({ v: x, used: true })), ...(m.quickShifts || []).filter(x => used.indexOf(x) < 0).map(x => ({ v: x }))].slice(0, 10);
     let n = 0; const step = () => `<span class="step">${++n}</span>`;
     const ro = reasonObj(d.reason), win = windowOf();
     view.innerHTML = `
-      <h1 class="page-title">${isDept() ? "Yêu cầu Event Staff · Marketing" : isAudit() ? "Yêu cầu Part-time kiểm kê" : "Tạo yêu cầu Part-time"}</h1>
-      <p class="page-sub">${isAudit() ? "Chọn nhóm cửa hàng <b>cùng miền</b>, ca làm và <b>số người cho cả nhóm</b> mỗi ngày (người được xếp có thể chấm công ở bất kỳ cửa hàng nào trong nhóm)."
+      <h1 class="page-title">${proj ? "Yêu cầu Part-time · Sale Project" : isDept() ? "Yêu cầu Event Staff · Marketing" : isAudit() ? "Yêu cầu Part-time kiểm kê" : "Tạo yêu cầu Part-time"}</h1>
+      <p class="page-sub">${proj ? "Chọn <b>Sale Project</b> do HR tạo, <b>vị trí</b>, ca làm và số người cho từng ngày (trong thời gian Sale Project)."
+        : isAudit() ? "Chọn nhóm cửa hàng <b>cùng miền</b>, ca làm và <b>số người cho cả nhóm</b> mỗi ngày (người được xếp có thể chấm công ở bất kỳ cửa hàng nào trong nhóm)."
         : isDept() ? `Mỗi yêu cầu là 1 cửa hàng · 1 ca · vị trí <b>Event Staff</b>.${groupBrands().length ? ` Nhóm của bạn: <b>${esc(groupBrands().join(", "))}</b>.` : ""}`
         : "Mỗi yêu cầu là <b>1 ca làm</b> với số người cần cho từng ngày."} Yêu cầu sẽ được <b>HRBP duyệt</b> trước khi chuyển cho TA.</p>
       <div class="newreq">
         <div class="card">
-          ${events.length ? `<div class="section">
+          ${proj ? `<div class="section">
+            <div class="section__head"><h2 class="section__title">${step()}Sale Project <span class="en">· Project</span></h2></div>
+            <div class="spcards" id="spCards" role="radiogroup" aria-label="Sale Project">${events.map(e => `<button type="button" class="spcard" role="radio" data-event="${e.id}" aria-pressed="${String(d.eventId) === String(e.id)}" aria-checked="${String(d.eventId) === String(e.id)}">
+              <span class="spcard__name">${esc(e.name)}</span><span class="spcard__meta">${dm(e.from)} – ${dm(e.to)}/${e.to.slice(0, 4)} · ${esc(e.city)}</span>
+              <span class="spcard__loc">Địa điểm: <b>${esc(e.location)}</b></span></button>`).join("")}</div>
+          </div>
+          <div class="section">
+            <div class="section__head"><h2 class="section__title">${step()}Vị trí <span class="en">· Position</span></h2></div>
+            <div class="chips" id="posChips" role="radiogroup" aria-label="Vị trí">${(m.spPositions || []).map(x => `<button type="button" class="chip" role="radio" data-pos="${esc(x)}" aria-pressed="${d.position === x}" aria-checked="${d.position === x}">${esc(x)}</button>`).join("")}</div>
+          </div>` : events.length ? `<div class="section">
             <div class="section__head"><h2 class="section__title">${step()}Loại yêu cầu <span class="en">· Type</span></h2></div>
             <div class="chips" id="typeChips">
               <button type="button" class="chip" data-type="normal" aria-pressed="${!isSP()}">${isDept() ? "Event Staff (thường)" : "Yêu cầu thường"}</button>
@@ -566,6 +588,18 @@
         <button class="btn btn--primary" type="button" data-submit>Gửi yêu cầu</button></div></div>`;
 
     const refresh = () => { renderSummary(); renderDup(); renderUrgent(); };
+    const spc = document.getElementById("spCards");
+    spc && spc.addEventListener("click", e => {
+      const b = e.target.closest("[data-event]"); if (!b) return;
+      d.eventId = b.dataset.event; const w = windowOf();
+      Object.keys(d.days).forEach(k => { if (k < w.first || k > w.last) delete d.days[k]; });
+      d.month = w.first.slice(0, 7); renderNew();
+    });
+    const pc = document.getElementById("posChips");
+    pc && pc.addEventListener("click", e => {
+      const b = e.target.closest("[data-pos]"); if (!b) return;
+      d.position = b.dataset.pos; pc.querySelectorAll("[data-pos]").forEach(x => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); renderSummary();
+    });
     const tc = document.getElementById("typeChips");
     tc && tc.addEventListener("click", e => {
       const b = e.target.closest("[data-type]"); if (!b) return;
@@ -660,6 +694,8 @@
     const d = state.draft, r = reasonObj(d.reason);
     const miss = [];
     if (pickStores() && !d.stores.length) miss.push("cửa hàng");
+    if (isProject() && !activeEvent()) miss.push("Sale Project");
+    if (isProject() && !d.position) miss.push("vị trí");
     if (isAudit()) { const regs = new Set(d.stores.map(n => (state.meta.stores.find(x => x[2] === n) || [])[3])); if (regs.size > 1) miss.push("tách theo miền"); }
     if (!d.start || !d.end || d.start === d.end) miss.push("ca làm");
     if (!Object.keys(d.days).length) miss.push("ngày");
@@ -679,7 +715,9 @@
       <h3 class="summary__title">Tóm tắt yêu cầu</h3>
       <div class="summary__big">${per} <span style="font-size:15px;font-weight:600;color:var(--muted)">lượt người</span></div>
       ${ev ? `<div class="summary__line"><span>Loại</span><b>Sale Project · ${esc(ev.name)}</b></div>` : ""}
-      <div class="summary__line"><span>${audit ? "Nhóm kiểm kê" : "Cửa hàng"}</span><b style="text-align:right">${pickStores() ? (d.stores.length ? (audit ? d.stores.length + " cửa hàng (pool)" : esc(d.stores[0])) : "—") : esc(sess().store)}</b></div>
+      ${isProject() ? `<div class="summary__line"><span>Địa điểm</span><b style="text-align:right">${ev ? esc(ev.location) + "<br>" + esc(ev.city) : "—"}</b></div>
+      <div class="summary__line"><span>Vị trí</span><b>${d.position ? esc(d.position) : '<span style="color:var(--err)">Chưa chọn</span>'}</b></div>`
+      : `<div class="summary__line"><span>${audit ? "Nhóm kiểm kê" : "Cửa hàng"}</span><b style="text-align:right">${pickStores() ? (d.stores.length ? (audit ? d.stores.length + " cửa hàng (pool)" : esc(d.stores[0])) : "—") : esc(sess().store)}</b></div>`}
       <div class="summary__line"><span>Ca</span><b>${shiftLabel(d.start, d.end)}</b></div>
       <div class="summary__line"><span>Số ngày</span><b>${keys.length}${urg.length ? ` <span class="urgtag">${urg.length} gấp</span>` : ""}</b></div>
       <div class="summary__line"><span>Lý do</span><b style="text-align:right">${d.reason ? esc(d.reason) : '<span style="color:var(--err)">Chưa chọn</span>'}</b></div>
@@ -693,7 +731,7 @@
 
   function renderDup() {
     const d = state.draft, el = document.getElementById("dupNotice"); if (!el) return;
-    const same = !pickStores() && state.list && d.start && d.end ? state.list.requests.filter(r => r.start === d.start && r.end === d.end && r.upcoming > 0) : [];
+    const same = !pickStores() && !isProject() && state.list && d.start && d.end ? state.list.requests.filter(r => r.start === d.start && r.end === d.end && r.upcoming > 0) : [];
     el.innerHTML = same.length ? `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>
       Cửa hàng đã có yêu cầu ca <b>${shiftLabel(d.start, d.end)}</b> (${esc(same[0].code)}, ${same[0].upcoming} ngày sắp tới · ${esc(STATE_LABEL[same[0].state] || "")}). Gửi thêm sẽ tạo <b>yêu cầu mới</b>, cộng thêm số người.</div></div>` : "";
   }
@@ -704,6 +742,8 @@
     const body = openModal(`
       <h2 class="modal__title" id="modalTitle">Xác nhận gửi yêu cầu</h2>
       <p class="hint" style="margin:0 0 12px">${esc(sess().role === "store" ? sess().store : sess().name)}${ev ? " · Sale Project " + esc(ev.name) : ""}</p>
+      ${isProject() && ev ? `<div class="summary__line"><span>Địa điểm</span><b style="text-align:right;font-weight:600">${esc(ev.location)} · ${esc(ev.city)}</b></div>
+      <div class="summary__line"><span>Vị trí</span><b>${esc(d.position)}</b></div>` : ""}
       ${pickStores() ? `<div class="summary__line"><span>${audit ? `Nhóm cửa hàng (${d.stores.length})` : "Cửa hàng"}</span><b style="text-align:right;font-weight:600">${d.stores.map(esc).join("<br>")}</b></div>` : ""}
       <div class="summary__line"><span>Ca</span><b>${shiftLabel(d.start, d.end)} · ${durationText(d.start, d.end)}</b></div>
       <div class="summary__line"><span>Số ngày / lượt người</span><b>${keys.length} ngày · ${sum(d.days)} lượt${audit ? " (cả nhóm)" : ""}</b></div>
@@ -720,6 +760,7 @@
         urgentReason: d.urgentReason, days: d.days };
       if (audit) payload.stores = d.stores.slice();
       if (isDept()) payload.store = d.stores[0];
+      if (isProject()) payload.position = d.position;
       const res = await api("submit", { payload });
       if (!res.ok) { busy(ev2.currentTarget, false); const e = body.querySelector("#submitErr"); e.textContent = res.error; e.hidden = false; return; }
       closeModal(); showSuccess(res, d); state.draft = newDraft(); loadList(); pollCounts();
@@ -812,9 +853,9 @@
     const pct = v.slots ? Math.round(v.filled / v.slots * 100) : 0;
     const next = v.up.slice(0, 6).map(k => `<span class="datepill${(r.urgentDays || []).indexOf(k) >= 0 ? " is-urgent" : ""}">${dowDm(k)}${r.days[k] > 1 ? ` <b>×${r.days[k]}</b>` : ""}</span>`).join("") + (v.up.length > 6 ? `<span class="datepill">+${v.up.length - 6}</span>` : "");
     return `<article class="card req${r.urgent && r.state === "pending" ? " is-urgent" : ""}">
-      ${hr || pickStores() ? `<div class="req__store">${esc(r.store)}<span class="hint"> · ${esc(r.city)}${r.type !== "store" ? " · " + esc(TYPE_LABEL[r.type] || r.type) : ""}</span></div>` : ""}
+      ${hr || pickStores() || isProject() ? `<div class="req__store">${esc(r.store)}<span class="hint"> · ${esc(r.city)}${r.type !== "store" ? " · " + esc(TYPE_LABEL[r.type] || r.type) : ""}</span></div>` : ""}
       <div class="req__top"><div><div class="req__time">${shiftLabel(r.start, r.end)}${r.urgent ? ' <span class="urgtag">GẤP</span>' : ""}${r.backdate ? ' <span class="badge badge--back">Nhập bù</span>' : ""}</div>
-        <div class="req__code">${esc(r.code)}${r.event ? " · Sale Project " + esc(r.event) : ""}${hr ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
+        <div class="req__code">${esc(r.code)}${r.event && r.brand !== "SP" ? " · Sale Project " + esc(r.event) : ""}${hr || isProject() ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
       ${hr ? ftChipHTML(r) : ""}
       ${hr ? useRowHTML(r) : ""}
@@ -848,6 +889,7 @@
   // Source: RRT Tracking – ACFC 2026 ▸ NEW MASTER, Hiring's Status = Processing, synced hourly. r.ft = live {n, late}; r.ftAt = count when submitted.
   function ftChipHTML(r) {
     if (!r || !r.ft) return "";
+    if (r.type === "sale_project" && r.brand === "SP") return "";      // Sale Project at an HR location: no store, no full-time count
     const n = r.ft.n, late = r.ft.late, at = r.ftAt, hasAt = at !== null && at !== undefined;
     const where = r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng này";
     const tip = `${n} vị trí full-time đang tuyển tại ${where}${late ? ` · ${late} trễ hạn` : ""}${hasAt ? ` · lúc gửi yêu cầu: ${at}` : ""}`;
@@ -860,7 +902,7 @@
   const monShort = m => "T" + Number(m.slice(5, 7)) + "/" + m.slice(0, 4);
   function useRowHTML(r) {
     if (!r || !Array.isArray(r.use) || !r.use.length) return "";
-    const where = r.type === "audit" ? "Pool" : "Cửa hàng";
+    const where = r.type === "audit" ? "Pool" : r.brand === "SP" ? "Sale Project" : "Cửa hàng";
     return `<div class="userows">${r.use.map(u => {
       const tip = `${where} · ${monShort(u.m)}: ${u.req} ca part-time được yêu cầu trên ${u.tickets} phiếu (kể cả phiếu này)${u.pending ? `, ${u.pending} ca đang chờ duyệt` : ""}; TA đã xếp ${u.filled} ca cho ${u.people} part-timer.`;
       return `<div class="userow" title="${esc(tip)}" aria-label="${esc(tip)}"><span class="userow__m">${where} · ${monShort(u.m)}</span>
@@ -869,7 +911,7 @@
   }
   function useTableHTML(r) {
     if (!r || !Array.isArray(r.use) || !r.use.length) return "";
-    return `<h3 class="subhead" style="margin-top:0">Part-time của ${r.type === "audit" ? "pool" : "cửa hàng"} trong tháng</h3>
+    return `<h3 class="subhead" style="margin-top:0">Part-time của ${r.type === "audit" ? "pool" : r.brand === "SP" ? "Sale Project" : "cửa hàng"} trong tháng</h3>
       <table class="daytable usetable"><thead><tr><th>Tháng</th><th>Ca yêu cầu</th><th>Chờ duyệt</th><th>Ca đã xếp</th><th>Part-timer</th></tr></thead><tbody>
       ${r.use.map(u => `<tr><td>${monShort(u.m)}</td><td><b>${u.req}</b> <span class="hint">· ${u.tickets} phiếu</span></td><td>${u.pending}</td><td><b>${u.filled}</b></td><td><b>${u.people}</b></td></tr>`).join("")}</tbody></table>
       <p class="hint" style="margin:6px 0 14px">Tính cả phiếu này. Ca = số người × số ngày, theo các phiếu đang chờ duyệt và đã duyệt (sau khi giảm/hủy).</p>`;
@@ -1047,6 +1089,7 @@
     if (hasRole("hrbp")) t.push(["shifts", "Ca & người đã xếp"]);
     t.push(["dash", "Dashboard"], ["inbox", "Việc cần làm"]);
     if (hasRole("hrbp", "admin")) t.push(["backdate", "Nhập bù"]);
+    if (hasRole("hrbp", "manager", "admin")) t.push(["sp", "Sale Project"]);
     if (r === "admin") t.push(["admin", "Admin"]);
     return t;
   }
@@ -1073,6 +1116,7 @@
     else if (k === "requests") renderHRRequests(view, "all");
     else if (k === "backdate") renderBackdate(view);
     else if (k === "admin") renderAdmin(view);
+    else if (k === "sp") renderSPPage(view);
     else if (!state.ta.shifts && !state.ta.loading) loadTA(); else drawTA();
   }
 
@@ -1898,7 +1942,7 @@
   function renderAdmin(view) {
     const A = state.admin || (state.admin = { sec: "users", roleF: "", data: null });
     if (!A.data) { view.innerHTML = `<h1 class="page-title">Admin</h1><div class="skeleton"></div>`; loadAdmin(view); return; }
-    const secs = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["events", "Sale Project"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
+    const secs = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
     view.innerHTML = `
       <div class="listhead"><div><h1 class="page-title">Admin</h1><p class="page-sub" style="margin:0">${A.data.stores} cửa hàng · ${A.data.people} part-timer đang hoạt động · ${A.data.profiles.length} tài khoản</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adReload">↻ Làm mới</button></div>
@@ -1911,7 +1955,7 @@
   }
 
   async function resetUser(p, done) {
-      const pin = p.role === "requester" && p.kind !== "audit", secret = randomSecret(pin ? "pin" : "pw");
+      const pin = p.role === "requester" && ["audit", "project"].indexOf(p.kind) < 0, secret = randomSecret(pin ? "pin" : "pw");
       if (!confirm(`Đặt lại ${pin ? "mã PIN" : "mật khẩu"} cho ${p.username}?\nMã tạm mới: ${secret}\nNgười dùng phải đổi khi đăng nhập.`)) return;
       const res = await api("admin_user", { payload: { action: "reset", id: p.id, password: secret } });
       if (res.ok && done) done();
@@ -1931,7 +1975,7 @@
       </div>
       <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Tài khoản</th><th class="l">Tên</th><th class="l">Vai trò</th><th class="l">Cửa hàng / Bộ phận / Miền</th><th class="l">TA Lead</th><th class="l">Đăng nhập gần nhất</th><th></th></tr></thead>
         <tbody>${rows.map(p => `<tr class="${p.active ? "" : "is-off"}"><td class="l mono">${esc(p.username)}</td><td class="l">${esc(p.name)}</td>
-          <td class="l">${esc(p.role === "requester" ? (p.kind === "store" ? "Cửa hàng" : p.kind === "audit" ? "Audit" : "Marketing") : ROLE_LABEL[p.role])}${p.active ? "" : " · <b>đã khóa</b>"}${p.mustChange ? ' · <span class="hint">chưa đổi MK</span>' : ""}</td>
+          <td class="l">${esc(p.role === "requester" ? (p.kind === "store" ? "Cửa hàng" : p.kind === "audit" ? "Audit" : p.kind === "project" ? "Sale Project · Project Team" : "Marketing") : ROLE_LABEL[p.role])}${p.active ? "" : " · <b>đã khóa</b>"}${p.mustChange ? ' · <span class="hint">chưa đổi MK</span>' : ""}</td>
           <td class="l">${esc(p.store || p.dept || (p.region ? REGION_LABEL[p.region] : ""))}</td><td class="l">${esc(p.lead || "")}</td><td class="l hint">${esc(p.lastLogin || "—")}</td>
           <td><button class="linkbtn" data-uedit="${p.id}">Sửa</button> · <button class="linkbtn" data-ureset="${p.id}">Đặt lại MK</button></td></tr>`).join("")}</tbody></table></div>`;
     el.querySelector("#uRole").addEventListener("change", e => { A.roleF = e.target.value; adUsers(el, A, reload); });
@@ -1942,7 +1986,7 @@
         ${isNew ? `<label class="field"><span class="field__label" id="fULabel">Email công ty</span><input class="input" id="fU" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn"></label>` : ""}
         <label class="field"><span class="field__label">Tên hiển thị</span><input class="input" id="fN" value="${esc(p.name || "")}"></label>
         <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
-        <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
+        <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"], ["project", "Sale Project · Project Team"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
           <label class="field" id="fSw"><span class="field__label">Cửa hàng</span><select class="select" id="fS"><option value="">—</option>${state.meta.stores.map(s => `<option ${p.store === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select></label>
           <label class="field" id="fDw"><span class="field__label">Mã bộ phận</span><input class="input" id="fD" value="${esc(p.dept || "MKT")}"></label></div>
         <label class="field"><span class="field__label">Miền (hiển thị)</span><select class="select" id="fG"><option value="">—</option><option value="North" ${p.region === "North" ? "selected" : ""}>Miền Bắc</option><option value="South" ${p.region === "South" ? "selected" : ""}>Miền Nam</option></select></label>
@@ -1953,9 +1997,9 @@
         <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Hủy</button><button class="btn btn--primary" type="button" id="fOk">Lưu</button></div>`);
       const sync = () => { const r = body.querySelector("#fR").value, k = body.querySelector("#fK").value;
         body.querySelector("#fReq").hidden = r !== "requester"; body.querySelector("#fSw").hidden = k !== "store"; body.querySelector("#fDw").hidden = k !== "marketing"; body.querySelector("#fLw").hidden = r !== "ta";
-        const shortName = r === "requester" && k !== "audit", ul = body.querySelector("#fULabel"), ui = body.querySelector("#fU");
+        const shortName = r === "requester" && k !== "audit" && k !== "project", ul = body.querySelector("#fULabel"), ui = body.querySelector("#fU");
         if (ul) { ul.innerHTML = shortName ? 'Tên đăng nhập <span class="en">· tài khoản dùng chung, vd. dept-mkt (cửa hàng nên tạo bằng nút “Tạo tài khoản cho cửa hàng”)</span>' : 'Email công ty <span class="en">· dùng để đăng nhập</span>'; ui.placeholder = shortName ? "dept-mkt" : "ten.ho@acfc.com.vn"; }
-        const pw = body.querySelector("#fP"); if (pw && !pw.dataset.touched) pw.value = randomSecret(r === "requester" && k !== "audit" ? "pin" : "pw"); };
+        const pw = body.querySelector("#fP"); if (pw && !pw.dataset.touched) pw.value = randomSecret(shortName ? "pin" : "pw"); };
       body.querySelector("#fR").addEventListener("change", sync); body.querySelector("#fK").addEventListener("change", sync);
       const pw = body.querySelector("#fP"); pw && pw.addEventListener("input", () => { pw.dataset.touched = "1"; });
       sync();
@@ -2036,7 +2080,8 @@
   // ---- Bulk import of personal accounts (paste from Google Sheets: tab-separated)
   // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; AUDIT, MKT, SPJ)
   const ROLE_ALIASES = { "admin": "admin", "manager": "manager", "quản lý": "manager", "hrbp": "hrbp", "ta lead": "ta_lead", "ta_lead": "ta_lead", "talead": "ta_lead", "lead": "ta_lead",
-    "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit" };
+    "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit",
+    "project": "project", "project team": "project", "sale project": "project", "sp": "project" };
   const TYPE_TOKENS = { AUDIT: "audit", MKT: "marketing", MARKETING: "marketing", SPJ: "sale_project", "SALE PROJECT": "sale_project", SALEPROJECT: "sale_project" };
   function parseBulk(text, A) {
     const domains = (A.data.settings.login_domains || ["acfc.com.vn"]).map(d => String(d).toLowerCase());
@@ -2052,8 +2097,8 @@
       if (!m) r.errors.push("email không hợp lệ"); else if (domains.indexOf(m[1]) < 0) r.errors.push("không phải email công ty");
       if (!r.name) r.errors.push("thiếu họ tên");
       const role = ROLE_ALIASES[normTxt(r.roleRaw)] || ROLE_ALIASES[r.roleRaw.toLowerCase()];
-      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, Audit)");
-      r.role = role === "audit" ? "requester" : role; r.kind = role === "audit" ? "audit" : null;
+      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, Audit, Project Team)");
+      r.role = role === "audit" || role === "project" ? "requester" : role; r.kind = role === "audit" || role === "project" ? role : null;
       const rg = normTxt(r.regionRaw);
       r.region = /^(north|bac|mien bac|mb)$/.test(rg) ? "North" : /^(south|nam|mien nam|mn)$/.test(rg) ? "South" : "";
       if (r.regionRaw && !r.region) r.errors.push("miền không rõ (North / South)");
@@ -2218,6 +2263,73 @@
       if (out.length) setTimeout(() => openModal(`<h2 class="modal__title">Tài khoản Marketing</h2><p>${out.map(esc).join("<br>")}</p>
         <p class="hint">Mỗi nhóm đăng nhập ở <b>Người yêu cầu ▸ Marketing</b>, chọn nhóm, nhập PIN và phải đổi PIN ở lần đầu. Báo PIN mới cho cả nhóm.</p>
         <div class="modal__actions"><button class="btn btn--primary" data-close>Đóng</button></div>`), 300);
+    });
+  }
+
+  // ---- HR ▸ Sale Project: HRBP / Manager / Admin create projects; the Operations Project Team requests part-timers for them
+  async function loadSP() {
+    const res = await api("sp_events");
+    state.sp = res.ok ? res : { error: res.error };
+    if (state.session && state.taTab === "sp") renderSPPage(document.getElementById("view"));
+  }
+  function renderSPPage(view) {
+    const S = state.sp;
+    if (!S) { view.innerHTML = `<h1 class="page-title">Sale Project</h1><div class="reqs"><div class="skeleton"></div></div>`; loadSP(); return; }
+    if (S.error) { view.innerHTML = `<h1 class="page-title">Sale Project</h1><div class="notice notice--err"><span class="notice__icon">!</span><div>${esc(S.error)}</div></div>`; return; }
+    const pos = (state.spPos = state.spPos || S.positions.slice());
+    const yr = iso => dm(iso) + "/" + iso.slice(0, 4);
+    view.innerHTML = `
+      <div class="listhead">
+        <div><h1 class="page-title">Sale Project</h1>
+          <p class="page-sub" style="margin:0">HR tạo Sale Project (tên, thời gian, Tỉnh / Thành, địa điểm). Khi <b>đang bật</b> và chưa kết thúc, <b>Project Team</b> (Operations) thấy và gửi yêu cầu Part-time cho Sale Project đó. Yêu cầu vẫn qua HRBP duyệt rồi tới TA.</p></div>
+        <button class="btn btn--primary btn--sm" type="button" data-spedit="">+ Tạo Sale Project</button>
+      </div>
+      ${S.projectTeam ? "" : `<div class="notice notice--warn" style="margin-bottom:14px"><span class="notice__icon">⚠</span><div>Chưa có tài khoản Project Team. Admin tạo ở <b>Admin ▸ Tài khoản</b>, vai trò “Người yêu cầu”, loại <b>Sale Project · Project Team</b> (email công ty).</div></div>`}
+      <div class="card tscroll tablecard"><table class="dtable admintable" id="spTable"><thead><tr><th class="l">Sale Project</th><th class="l">Thời gian</th><th class="l">Tỉnh / Thành</th><th class="l">Địa điểm</th><th>Yêu cầu</th><th class="l">Trạng thái</th><th></th></tr></thead>
+      <tbody>${S.events.map(e => `<tr><td class="l"><b>${esc(e.name)}</b>${e.updatedBy ? `<div class="hint">Sửa bởi ${esc(e.updatedBy)}</div>` : ""}</td><td class="l">${yr(e.starts_on)} → ${yr(e.ends_on)}</td>
+        <td class="l">${e.city ? esc(e.city) + ` <span class="hint">· ${e.region === "North" ? "miền Bắc" : "miền Nam"}</span>` : '<span class="hint">chưa có</span>'}</td><td class="l">${e.location ? esc(e.location) : '<span class="hint">chưa có</span>'}</td>
+        <td>${e.tickets ? `<b>${e.slots}</b> lượt <span class="hint">· ${e.tickets} phiếu</span>` : '<span class="hint">—</span>'}</td>
+        <td class="l">${e.enabled && e.ends_on >= state.meta.today && e.city && e.location ? '<span class="badge badge--done">Đang mở</span>' : e.enabled && e.ends_on < state.meta.today ? '<span class="badge badge--past">Đã kết thúc</span>' : e.enabled ? '<span class="badge badge--warn">Thiếu địa điểm</span>' : '<span class="badge badge--past">Tắt</span>'}</td>
+        <td><button class="linkbtn" data-spedit="${e.id}">Sửa</button></td></tr>`).join("") || `<tr><td class="l hint" colspan="7">Chưa có Sale Project.</td></tr>`}</tbody></table></div>
+      <div class="card pad" style="margin-top:18px">
+        <h2 class="section__title" style="margin:0 0 4px">Vị trí cho Project Team chọn <span class="en">· Positions</span></h2>
+        <p class="hint" style="margin:0 0 12px">Dùng chung cho mọi Sale Project. Project Team chọn 1 vị trí cho mỗi yêu cầu.</p>
+        <div class="chips" id="spPos">${pos.map((x, i) => `<span class="pick">${esc(x)}<button type="button" data-posdel="${i}" aria-label="Bỏ ${esc(x)}">×</button></span>`).join("")}</div>
+        <div class="toolbar" style="margin-top:12px"><input class="input" id="spPosNew" maxlength="60" placeholder="Thêm vị trí, VD: Kho" style="max-width:260px">
+          <button class="btn btn--ghost btn--sm" type="button" id="spPosAdd">+ Thêm</button>
+          <button class="btn btn--primary btn--sm" type="button" id="spPosSave" ${JSON.stringify(pos) === JSON.stringify(S.positions) ? "disabled" : ""}>Lưu danh sách</button></div>
+      </div>`;
+    view.querySelector("#spPos").addEventListener("click", e => { const b = e.target.closest("[data-posdel]"); if (!b) return; pos.splice(+b.dataset.posdel, 1); renderSPPage(view); });
+    const add = () => { const i = view.querySelector("#spPosNew"), v = i.value.trim(); if (!v) return;
+      if (pos.some(x => x.toLowerCase() === v.toLowerCase())) { toast("Vị trí đã có.", true); return; } pos.push(v); renderSPPage(view); };
+    view.querySelector("#spPosAdd").addEventListener("click", add);
+    view.querySelector("#spPosNew").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+    view.querySelector("#spPosSave").addEventListener("click", async e => {
+      busy(e.currentTarget, true, "Đang lưu…");
+      const res = await api("sp_positions", { list: pos });
+      if (!res.ok) { busy(e.currentTarget, false); toast(res.error, true); return; }
+      toast("Đã lưu danh sách vị trí."); state.spPos = null; state.sp = null; renderSPPage(view);
+    });
+    view.querySelectorAll("[data-spedit]").forEach(b => b.addEventListener("click", () => editSP(S.events.find(x => String(x.id) === b.dataset.spedit), S, view)));
+  }
+  function editSP(e, S, view) {
+    const t = state.meta.today, x = e || { name: "", starts_on: addDaysIso(t, 1), ends_on: addDaysIso(t, 7), city: "", location: "", enabled: true };
+    const body = openModal(`<h2 class="modal__title" id="modalTitle">${e ? "Sửa Sale Project" : "Tạo Sale Project"}</h2>
+      <label class="field"><span class="field__label">Tên Sale Project <span class="reqmark">*</span></span><input class="input" id="spN" maxlength="80" value="${esc(x.name)}" placeholder="VD: Super Sale 2026"></label>
+      <div class="timepair"><label class="field" style="margin:0"><span class="field__label">Từ ngày <span class="reqmark">*</span></span><input class="input" type="date" id="spS" value="${x.starts_on}"></label><div class="timepair__arrow">→</div>
+        <label class="field" style="margin:0"><span class="field__label">Đến ngày <span class="reqmark">*</span></span><input class="input" type="date" id="spE" value="${x.ends_on}"></label></div>
+      <label class="field" style="margin-top:12px"><span class="field__label">Tỉnh / Thành <span class="reqmark">*</span> <span class="en">· quyết định miền và TA phụ trách</span></span>
+        <select class="select" id="spC"><option value="">Chọn tỉnh / thành</option>${S.cities.map(c => `<option value="${esc(c[0])}" ${c[0] === x.city ? "selected" : ""}>${esc(c[0])} · ${c[1] === "North" ? "miền Bắc" : "miền Nam"}</option>`).join("")}</select></label>
+      <label class="field"><span class="field__label">Địa điểm <span class="reqmark">*</span></span><input class="input" id="spL" maxlength="120" value="${esc(x.location || "")}" placeholder="VD: SECC Q7, Hall B"></label>
+      <label class="check"><input type="checkbox" id="spOn" ${x.enabled ? "checked" : ""}> Mở cho Project Team gửi yêu cầu</label>
+      <div id="spErr" class="notice notice--err" style="margin-top:12px" hidden></div>
+      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Hủy</button><button class="btn btn--primary" type="button" id="spOk">Lưu</button></div>`);
+    body.querySelector("#spOk").addEventListener("click", async ev => {
+      const v = id => body.querySelector(id).value;
+      busy(ev.currentTarget, true, "Đang lưu…");
+      const res = await api("admin_event", { payload: { id: e ? e.id : null, name: v("#spN"), starts_on: v("#spS"), ends_on: v("#spE"), city: v("#spC"), location: v("#spL"), enabled: body.querySelector("#spOn").checked } });
+      if (!res.ok) { busy(ev.currentTarget, false); const er = body.querySelector("#spErr"); er.textContent = res.error; er.hidden = false; return; }
+      closeModal(); toast(e ? "Đã lưu Sale Project." : "Đã tạo Sale Project."); state.sp = null; renderSPPage(view);
     });
   }
 

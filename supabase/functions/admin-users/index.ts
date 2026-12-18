@@ -6,7 +6,7 @@ const URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const DOMAIN = Deno.env.get("PTR_LOGIN_DOMAIN") ?? "pt.acfc.internal";
 const ROLES = ["admin", "manager", "hrbp", "ta_lead", "ta", "requester"];
-const KINDS = ["store", "audit", "marketing"];
+const KINDS = ["store", "audit", "marketing", "project"];
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -19,7 +19,7 @@ function pin6(): string {
   const a = new Uint32Array(1); crypto.getRandomValues(a);
   return String(100000 + (a[0] % 900000));
 }
-const isPinAccount = (role: string, kind?: string | null) => role === "requester" && kind !== "audit";
+const isPinAccount = (role: string, kind?: string | null) => role === "requester" && kind !== "audit" && kind !== "project";   // Audit + Project Team: company email
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

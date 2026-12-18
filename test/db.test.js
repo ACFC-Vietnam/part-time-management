@@ -28,7 +28,7 @@ async function sqlAs(user, sql) {
 }
 
 async function seed() {
-  await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox restart identity cascade; delete from auth.users; update public.settings set value = '2' where key = 'urgent_days';`);
+  await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox restart identity cascade; delete from auth.users; update public.settings set value = '2' where key = 'urgent_days'; update public.settings set value = '["Cashier","Project Team"]' where key = 'sp_positions';`);
   await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, login) values
     ('OWNDAYS SAIGON CENTER HCM','ODS','OWNDAYS','Hồ Chí Minh','South','SGCMAL','store-ods-sgc'),
     ('NIKE SAIGON CENTER HCM','NIK','NIKE','Hồ Chí Minh','South','SGCMAL','store-nik-sgc'),
@@ -44,7 +44,7 @@ async function seed() {
     ["admin", "admin", null, null, null], ["mgr", "manager", null, null, null], ["hrbp", "hrbp", null, null, null],
     ["lead", "ta_lead", null, null, null], ["ta1", "ta", null, null, "lead"], ["ta2", "ta", null, null, "lead"], ["ta3", "ta", null, null, null],
     ["st_ods", "requester", "store", "OWNDAYS SAIGON CENTER HCM", null], ["st_nik", "requester", "store", "NIKE SAIGON CENTER HCM", null],
-    ["aud", "requester", "audit", null, null], ["mkt", "requester", "marketing", null, null]];
+    ["aud", "requester", "audit", null, null], ["mkt", "requester", "marketing", null, null], ["pt", "requester", "project", null, null]];
   for (const [u, role, kind, store, lead] of users) {
     const r = await db.query("insert into auth.users (email) values ($1) returning id", [u + "@pt.acfc.internal"]); U[u] = r.rows[0].id;
     await db.query(`insert into public.profiles (id, username, display_name, role, requester_kind, store_id, dept_code, lead_id, must_change_pw)
@@ -177,12 +177,40 @@ async function seed() {
   r = await as("mkt", "pt_session"); ok(r.session.group === "MKT Nhóm 1" && r.session.brands[0] === "GAP", "session carries group + brands", r.session);
   await db.query(`update public.settings set value = '[["Marketing – Nhóm 1","MKT1","dept-mkt-1",[]],["Marketing – Nhóm 2","MKT2","dept-mkt-2",[]]]' where key = 'depts'`);
   const ev = (await db.query("select id from public.events limit 1")).rows[0].id;
-  const sp = { ...base, type: "sale_project", eventId: ev, reason: "Sale Project (sự kiện bán hàng)" };
-  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(!r.ok && /chưa mở/.test(r.error), "event off", r);
+  console.log("• Sale Project: HR sets it up, Project Team requests (0017)");
+  r = await as("ta1", "pt_sp_events"); ok(!r.ok && /HRBP, Manager hoặc Admin/.test(r.error), "TA cannot manage Sale Projects", r);
+  r = await as("hrbp", "pt_admin_event_save", [{ id: ev, name: "Super Sale 2026", starts_on: D(3), ends_on: D(10), city: "Atlantis", location: "SECC Q7", enabled: false }]);
+  ok(!r.ok && /Tỉnh \/ Thành/.test(r.error), "unknown city refused", r);
+  r = await as("hrbp", "pt_admin_event_save", [{ id: ev, name: "Super Sale 2026", starts_on: D(3), ends_on: D(10), city: "Hồ Chí Minh", location: " ", enabled: false }]);
+  ok(!r.ok && /địa điểm/.test(r.error), "location required", r);
+  r = await as("hrbp", "pt_admin_event_save", [{ id: ev, name: "Super Sale 2026", starts_on: D(3), ends_on: D(10), city: "Hồ Chí Minh", location: "SECC Q7, Hall B", enabled: false }]);
+  ok(r.ok && r.region === "South", "HRBP saves Sale Project, city → South", r);
+  r = await as("mgr", "pt_sp_events"); ok(r.ok && r.events[0].location === "SECC Q7, Hall B" && r.positions.join() === "Cashier,Project Team" && r.cities.some(c => c[0] === "Hà Nội" && c[1] === "North") && r.projectTeam === 1, "Manager sees Sale Projects, positions, cities", r);
+  r = await as("pt", "pt_session"); ok(r.session.role === "project", "Project Team session role", r.session);
+  const sp = { ...base, type: "sale_project", eventId: ev, reason: "Sale Project (sự kiện bán hàng)", position: "Cashier" };
+  r = await as("pt", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(!r.ok && /chưa mở/.test(r.error), "event off", r);
   await db.query("update public.events set enabled = true");
-  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(11)]: 1 } }]); ok(!r.ok && /ngoài thời gian/.test(r.error), "outside event dates", r);
-  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(r.ok, "sale project submit", r);
+  r = await as("st_ods", "pt_meta"); ok(r.events.length === 0, "stores no longer see Sale Projects", r.events);
+  r = await as("pt", "pt_meta"); ok(r.events.length === 1 && r.events[0].location === "SECC Q7, Hall B" && r.events[0].city === "Hồ Chí Minh" && r.spPositions.length === 2, "Project Team sees the open project", r.events);
+  r = await as("st_ods", "pt_submit", [{ ...sp, days: { [D(4)]: 1 } }]); ok(!r.ok && /Project Team/.test(r.error), "store cannot request Sale Project", r);
+  r = await as("mkt", "pt_submit", [{ ...sp, store: "NIKE SAIGON CENTER HCM", days: { [D(4)]: 1 } }]); ok(!r.ok && /Project Team/.test(r.error), "Marketing cannot request Sale Project", r);
+  r = await as("pt", "pt_submit", [{ ...sp, days: { [D(11)]: 1 } }]); ok(!r.ok && /ngoài thời gian/.test(r.error), "outside event dates", r);
+  r = await as("pt", "pt_submit", [{ ...sp, position: "", days: { [D(4)]: 1 } }]); ok(!r.ok && /vị trí/.test(r.error), "position required", r);
+  r = await as("pt", "pt_submit", [{ ...sp, position: "Kho", days: { [D(4)]: 1 } }]); ok(!r.ok && /danh sách/.test(r.error), "position must be on the list", r);
+  r = await as("pt", "pt_submit", [{ ...sp, days: { [D(4)]: 2, [D(5)]: 1 } }]); ok(r.ok && r.stores[0] === "Super Sale 2026 · SECC Q7, Hall B", "Project Team submit", r);
+  const tsp = r.id;
+  let row = (await db.query("select store_id, brand_code, region, city, position, requester_label from public.tickets where id = $1", [tsp])).rows[0];
+  ok(row.store_id === null && row.brand_code === "SP" && row.region === "South" && row.city === "Hồ Chí Minh" && row.position === "Cashier" && /^Project Team: /.test(row.requester_label), "ticket: no store, SP, South, Cashier", row);
+  r = await as("st_ods", "pt_sp_positions_save", [JSON.stringify(["x"])]); ok(!r.ok, "store cannot edit positions");
+  r = await as("hrbp", "pt_sp_positions_save", [JSON.stringify(["Cashier", " Project Team ", "Kho", "cashier", ""])]); ok(r.ok && r.positions.join() === "Cashier,Project Team,Kho", "HRBP edits position list (trimmed, no duplicates)", r);
+  r = await as("pt", "pt_submit", [{ ...sp, position: "Kho", start: "07:00", end: "11:00", days: { [D(6)]: 1 } }]); ok(r.ok, "new position usable", r); const tsp2 = r.id;
+  r = await as("pt", "pt_list", ["mine"]); ok(r.requests.some(x => x.id === tsp && x.store === "Super Sale 2026 · SECC Q7, Hall B"), "Project Team sees own requests", r.requests && r.requests.map(x => x.store));
+  await as("hrbp", "pt_decide", [tsp, true, null]);
+  r = await as("ta2", "pt_ta_shifts"); ok(r.shifts.find(x => x.id === tsp && x.mine && x.position === "Cashier"), "Sale Project → TA with sale_project row", r.shifts && r.shifts.map(x => x.id));
+  r = await as("hrbp", "pt_list", ["all"]); const u = (r.requests.find(x => x.id === tsp) || {}).use;
+  ok(u && u[0].req === 4 && u[0].tickets === 2, "month usage counts the Sale Project's own tickets", u);
   r = await as("aud", "pt_submit", [{ ...sp, stores: ["OWNDAYS PARC MALL HCM"], days: { [D(4)]: 1 } }]); ok(!r.ok, "audit can't sale project");
+  await as("hrbp", "pt_cancel", [tsp2, "test cleanup"]);
 
   console.log("• HRBP backdate");
   r = await as("hrbp", "pt_hr_backdate", [{ ...base, requester: "st-ods", days: { [D(-3)]: 1 } }]); ok(!r.ok && /email/.test(r.error), "backdate needs email ref", r);
@@ -315,7 +343,7 @@ async function seed() {
 
   console.log("• admin");
   r = await as("hrbp", "pt_admin_data"); ok(!r.ok, "non-admin denied");
-  r = await as("admin", "pt_admin_data"); ok(r.ok && r.profiles.length === 11 && r.responsibilities.length === 6, "admin data", r.profiles && r.profiles.length);
+  r = await as("admin", "pt_admin_data"); ok(r.ok && r.profiles.length === 12 && r.responsibilities.length === 6, "admin data", r.profiles && r.profiles.length);
   r = await as("admin", "pt_admin_resp_save", [{ taId: U.ta3, type: "store", brand: "mng", region: "South" }]); ok(r.ok, "add responsibility", r);
   r = await as("ta3", "pt_ta_shifts"); ok(r.ok, "ta3 still fine");
   r = await as("admin", "pt_admin_profile_save", [{ id: U.admin, role: "hrbp" }]); ok(!r.ok, "can't demote self");

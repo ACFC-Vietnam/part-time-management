@@ -57,18 +57,44 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await text()).includes("GẤP"), "urgent tag in list");
   ok((await page.locator(".ftchip").count()) === 0 && !(await text()).includes("FT đang tuyển"), "store does not see full-time count");
   ok((await page.locator(".userow").count()) === 0, "store does not see month usage");
-  // Sale Project
-  await page.click('[data-tab="new"]'); await page.waitForSelector("#typeChips");
-  await page.click('[data-type="sale_project"]'); await page.click('[data-shift="08:00-22:00"]');
-  ok(!(await page.locator(`[data-day="${D(2)}"]`).isEnabled()), "sale project limits to event dates");
-  await tapDay(D(4)); await page.click('[data-reason="Sale Project (sự kiện bán hàng)"]');
+  // a second request, cancelled while pending; stores no longer see Sale Project
+  await page.click('[data-tab="new"]'); await page.waitForSelector("#cal");
+  ok((await page.locator("#typeChips").count()) === 0 && !(await text()).includes("Sale Project"), "store has no Sale Project option");
+  await page.click('[data-shift="08:00-22:00"]'); await tapDay(D(4)); await page.click('[data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]');
   await page.click("[data-submit2]"); await page.click("#confirmSubmit"); await page.waitForSelector(".success");
-  ok(true, "sale project submitted");
-  // pending → requester can reduce; cancel the sale project with reason
+  const code2 = (await page.locator(".success__code").innerText()).trim();
   await page.click("#toList"); await page.waitForSelector(".req");
-  const spCard = page.locator(".req", { hasText: "Sale Project" });
-  await spCard.locator("[data-cancelall]").click(); await page.fill("#rpText", "Đổi kế hoạch"); await page.click("#rpOk");
-  await page.waitForTimeout(600); ok((await page.locator(".req", { hasText: "Sale Project" }).count()) === 0 || (await text()).includes("Đã hủy"), "cancel pending ticket");
+  await page.locator(".req", { hasText: code2 }).locator("[data-cancelall]").click(); await page.fill("#rpText", "Đổi kế hoạch"); await page.click("#rpOk");
+  await page.waitForTimeout(600); ok((await page.locator(".req", { hasText: code2 }).count()) === 0 || (await page.locator(".req", { hasText: code2 }).innerText()).includes("Đã hủy"), "cancel pending ticket");
+  await logout();
+
+  // ---------- Sale Project: HRBP sets it up, Project Team requests
+  console.log("• Sale Project");
+  await page.click('[data-group="project"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
+  await page.waitForSelector(".empty"); ok((await text()).includes("Chưa có Sale Project nào đang mở"), "Project Team: nothing open until HR sets city + location");
+  await logout();
+  await loginHR("hrbp.trang", "hrbp12345");
+  await page.click('[data-tatab="sp"]'); await page.waitForSelector("#spTable");
+  ok((await page.locator("#spTable").innerText()).includes("Thiếu địa điểm"), "HR list flags the project without location");
+  await page.click('#spTable [data-spedit]'); await page.selectOption("#spC", "Hồ Chí Minh"); await page.fill("#spL", "SECC Q7, Hall B"); await snap("hr-sp-edit");
+  await page.click("#spOk"); await page.waitForSelector('#spTable .badge--done');
+  ok((await page.locator("#spTable").innerText()).includes("SECC Q7, Hall B"), "HRBP saves city + location");
+  await page.fill("#spPosNew", "Kho"); await page.click("#spPosAdd"); await page.click("#spPosSave"); await page.waitForTimeout(600);
+  ok((await page.locator("#spPos").innerText()).includes("Kho"), "HRBP adds a position"); await snap("hr-sp");
+  await logout();
+  await page.click('[data-group="project"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
+  await page.waitForSelector("#spCards");
+  ok((await page.locator('#spCards [data-event][aria-pressed="true"]').count()) === 1, "the only open project is preselected");
+  ok((await page.locator("#posChips [data-pos]").count()) === 3, "positions: Cashier, Project Team, Kho");
+  ok(!(await page.locator(`[data-day="${D(2)}"]`).isEnabled()), "days limited to project dates");
+  await page.click('#posChips [data-pos="Cashier"]'); await page.click('[data-shift="08:00-22:00"]');
+  await tapDay(D(4)); await page.click('[data-reason="Sale Project (sự kiện bán hàng)"]'); await snap("project-request");
+  ok((await page.locator("#summary").innerText()).includes("SECC Q7, Hall B"), "summary shows location");
+  await page.click("[data-submit2]"); await page.waitForSelector("#confirmSubmit");
+  ok((await page.locator("#modalBody").innerText()).includes("Cashier"), "confirm shows position");
+  await page.click("#confirmSubmit"); await page.waitForSelector(".success");
+  const codeSP = (await page.locator(".success__code").innerText()).trim(); ok(/^PT\d{4}-\d{5}$/.test(codeSP), "Sale Project ticket " + codeSP);
+  await page.click("#toList"); await page.waitForSelector(".req"); ok((await page.locator(".req", { hasText: codeSP }).innerText()).includes("SECC Q7"), "Project Team list shows project · location");
   await logout();
 
   // ---------- HRBP approves
@@ -168,7 +194,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-sec="mkt"]'); await page.waitForSelector("#mkSave"); await snap("admin-mkt");
   ok((await page.locator("#adBody").innerText()).includes("chưa tạo"), "group 2 account not created yet");
   await page.click("#mkSave"); await page.waitForSelector("#modalBody >> text=dept-mkt-2"); ok(true, "group 2 account created with 123456"); await page.click("#modalBody [data-close]");
-  await page.click('[data-sec="events"]'); await page.waitForSelector(".admintable"); ok((await text()).includes("Super Sale 2026"), "events list"); await snap("admin-events");
+  ok((await page.locator('[data-sec="events"]').count()) === 0 && (await page.locator('[data-tatab="sp"]').count()) === 1, "Sale Project moved from Admin to its own HR tab");
   await page.click('[data-sec="reasons"]'); await page.waitForSelector(".admintable"); await snap("admin-reasons");
   await page.click('[data-sec="settings"]'); await page.waitForSelector("[data-set]"); await snap("admin-settings");
   await page.click('[data-sec="sync"]'); await page.waitForSelector(".admintable"); await snap("admin-sync");

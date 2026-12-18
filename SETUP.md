@@ -6,7 +6,7 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 | Folder | What it is |
 |---|---|
 | `site/` | The website. It keeps the approved Phase 1.0 screens and adds the 2.0 workflow. Hosted on GitHub Pages. |
-| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0015`). |
+| `supabase/migrations/` | Database: tables, access rules, all server logic (`0001`–`0017`; apply `0016` on its own before `0017`). |
 | `supabase/functions/admin-users/` | Edge Function: create accounts, reset passwords, bulk store PINs (Admin only). |
 | `apps-script/` | Google-side sync: stores, part-timers and open full-time requests hourly, nightly mirror/backup, one-off RRT import, "Đồng bộ ngay" endpoint. |
 | `test/` | Local test kit: 149 database scenarios, 12 import/mirror checks, and a 70-step browser walkthrough per device. |
@@ -51,11 +51,12 @@ _Prepared 15/12/2026 · Owner: Luan Le · Target go-live 01/01/2027 (requests, a
 6. **Deploy ▸ New deployment ▸ Web app**: Execute as **Me**, access **Anyone**. Paste the `/exec` URL into Admin ▸ Cài đặt ▸ `sync_url`. This enables the Đồng bộ ngay buttons.
 
 ## Step 3 — accounts and responsibilities (Luan / Admin, ~30 min)
-> **Login names:** personal accounts (Admin, Manager, HRBP, TA Lead, TA, Finance/Audit) use their **company email** (`@acfc.com.vn`; more domains can be added in Cài đặt ▸ `login_domains`). Shared PIN accounts keep short names: stores `st-0001`…, Marketing `dept-mkt`.
+> **Login names:** personal accounts (Admin, Manager, HRBP, TA Lead, TA, Finance/Audit, **Sale Project · Project Team**) use their **company email** (`@acfc.com.vn`; more domains can be added in Cài đặt ▸ `login_domains`). Shared PIN accounts keep short names: stores `st-0001`…, Marketing `dept-mkt`.
 1. Admin ▸ Tài khoản ▸ **+ Thêm tài khoản** for:
    - HRBP, Manager, TA Leads
    - TAs, with their TA Lead set
    - Finance/Audit accounts
+   - **Sale Project · Project Team** members (Operations): role "Người yêu cầu", type "Sale Project · Project Team", company email. Bulk import accepts the role "Project Team".
    - **`dept-mkt`** (Marketing, PIN)
    - Each gets a temporary password and must change it at first login.
 2. Admin ▸ Tài khoản ▸ **Tạo tài khoản + PIN cho cửa hàng chưa có**. Download `store-pins.csv` (it is shown once) and send each store its PIN privately.
@@ -112,6 +113,7 @@ Shows HRBP / Manager / Admin / TA Lead / TA how many full-time requests the stor
   - `max_hours_month` = **94** hours per part-timer per calendar month, counted over every assignment on every ticket (shift length, overnight included). TA sees hours left per month on each candidate and on the chosen person; days that would go over are locked, and the server refuses them day by day.
 - **Forgot PIN / password (17/12):** a "Quên…" link under every sign-in form sends a request to Admin (inbox alert + list in Admin ▸ Tài khoản with Đặt lại / Bỏ qua). The answer is the same whether or not the account exists; one request per login every 15 minutes.
 - **Store usage on the ticket (18/12, `0014`):** HRBP, Manager and Admin see, for each month the ticket's days fall in, the part-time shifts the store has requested that month (people × days on its pending + approved tickets, this one included, after reductions) and what TA has assigned (active shifts and distinct part-timers). Shown on the request card and as a table in Chi tiết. An audit pool counts the audit pools sharing a store. TA and requesters do not get it. If `0002` or `0010` is re-run, re-run `0014` after.
+- **Sale Project (18/12, `0016` + `0017`):** HRBP, Manager and Admin create Sale Projects in the HR tab **Sale Project** (name, dates, Tỉnh / Thành → region, địa điểm, on/off) and keep the shared position list (starts Cashier, Project Team). The **Project Team** (Operations, personal company email, login card "Sale Project · Project Team") requests part-timers for an open project and picks a position; dates must fall inside the project. These tickets have no store (label "project · location", brand `SP`, region from the city), go to HRBP for approval and to the TA who has a "Sale Project" row in Ai phụ trách gì. Stores and Marketing no longer see Sale Project. The month line on HR cards counts the project's own tickets. Re-run `0017` after re-running `0002`, `0009`, `0010`, `0011`, `0012` or `0014`.
 - **Changes:** more headcount = a new ticket.
   - Requesters can reduce or cancel with a reason, but **not below the filled count**.
   - HRBP, Manager and Admin can reduce or cancel with a reason. This **releases** the people already assigned.

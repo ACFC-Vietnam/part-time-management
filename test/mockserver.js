@@ -35,7 +35,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 async function adminUsers(body, uid) {
   const me = (await db.query("select role, active from public.profiles where id=$1", [uid])).rows[0];
   if (!me || me.role !== "admin") return { ok: false, error: "Chỉ Admin mới làm được thao tác này." };
-  const pinAcc = (role, kind) => role === "requester" && kind !== "audit";
+  const pinAcc = (role, kind) => role === "requester" && kind !== "audit" && kind !== "project";
   if (body.action === "create") {
     const u = String(body.username || "").toLowerCase();
     if (pinAcc(body.role, body.kind) ? !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u) : !/^[a-z0-9._%+-]+@acfc\.com\.vn$/.test(u)) return { ok: false, error: "Vui lòng nhập email công ty" };

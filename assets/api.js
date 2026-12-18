@@ -58,10 +58,10 @@
     if (error) return { ok: false, error: tr(error.message) };
     const s = await rpc("pt_session");
     if (!s.ok) { await client().auth.signOut(); return s; }
-    if (body.expect === "hr" && ["store", "audit", "dept"].indexOf(s.session.role) >= 0) {
+    if (body.expect === "hr" && ["store", "audit", "dept", "project"].indexOf(s.session.role) >= 0) {
       await client().auth.signOut(); return { ok: false, error: "Tài khoản này là tài khoản yêu cầu. Vui lòng đăng nhập ở khu vực Người yêu cầu." };
     }
-    if (body.expect === "requester" && ["store", "audit", "dept"].indexOf(s.session.role) < 0) {
+    if (body.expect === "requester" && ["store", "audit", "dept", "project"].indexOf(s.session.role) < 0) {
       await client().auth.signOut(); return { ok: false, error: "Tài khoản HR vui lòng đăng nhập ở khu vực HR Log in." };
     }
     return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 30 };
@@ -137,6 +137,8 @@
     admin_resp_save: b => rpc("pt_admin_resp_save", { p: b.payload }),
     admin_resp_delete: b => rpc("pt_admin_resp_delete", { rid: b.id }),
     admin_event: b => rpc("pt_admin_event_save", { p: b.payload }),
+    sp_events: () => rpc("pt_sp_events"),
+    sp_positions: b => rpc("pt_sp_positions_save", { list: b.list }),
     admin_reason: b => rpc("pt_admin_reason_save", { p: b.payload }),
     admin_setting: b => rpc("pt_admin_setting_save", { k: b.key, v: b.value }),
     admin_user: b => edge("admin-users", b.payload),

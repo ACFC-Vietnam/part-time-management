@@ -537,3 +537,13 @@ body.has-selbar #view { padding-bottom: 90px; }
 /* 15-day cap reached: unselected days are greyed out and cannot be picked */
 .day.is-capped, .day.is-capped:hover { background: #EEEAE7; color: #B8AFAB; border-color: transparent; cursor: not-allowed; }
 .cal__quick .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Sale Project (Project Team request form) */
+.spcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.spcard { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--line, #E6E0DC); background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
+.spcard:hover { border-color: #C9B9B3; }
+.spcard[aria-pressed="true"] { border-color: var(--brand, #89182C); box-shadow: 0 0 0 3px rgba(137, 24, 44, .12); }
+.spcard__name { font-weight: 700; font-size: 16px; }
+.spcard__meta { font-size: 13px; color: var(--muted); }
+.spcard__loc { font-size: 13px; }
+.badge--warn { background: #FFF1DC; color: #8A5300; }

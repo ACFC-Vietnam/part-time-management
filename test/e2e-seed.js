@@ -4,7 +4,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 (async () => {
   const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" }); await db.connect();
   await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox, public.sync_runs restart identity cascade; delete from auth.users;
-    update public.settings set value='2' where key='urgent_days'; update public.settings set value='"https://script.google.com/macros/s/TEST/exec"' where key='sync_url';
+    update public.settings set value='2' where key='urgent_days'; update public.settings set value='["Cashier","Project Team"]' where key='sp_positions'; update public.settings set value='"https://script.google.com/macros/s/TEST/exec"' where key='sync_url';
     update public.settings set value='[["Marketing – Nhóm 1","MKT1","dept-mkt",["GAP","ODS"]],["Marketing – Nhóm 2","MKT2","dept-mkt-2",[]]]' where key='depts';`);
   const S = [["OWNDAYS SAIGON CENTER HCM","ODS","OWNDAYS","Hồ Chí Minh","South","SGCMAL"],["NIKE SAIGON CENTER HCM","NIK","NIKE","Hồ Chí Minh","South","SGCMAL"],
     ["OWNDAYS PARC MALL HCM","ODS","OWNDAYS","Hồ Chí Minh","South","PRCMAL"],["GAP VCC BA TRIEU HAN","GAP","GAP","Hà Nội","North","VCCBTR"],
@@ -38,6 +38,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
   await mk("st-0002", "222222", "requester", "NIKE SAIGON CENTER HCM", { kind: "store", store: "NIKE SAIGON CENTER HCM", region: "South", must: true });
   await mk("audit.south", "audit12345", "requester", "Finance Audit South", { kind: "audit" });
   await mk("dept-mkt", "333333", "requester", "Marketing", { kind: "marketing", dept: "MKT" });
+  await mk("pt.ops", "project12345", "requester", "Ops Project Team", { kind: "project" });
   const R = [["loan.mai","store","ODS","South"],["loan.mai","store","NIK","South"],["loan.mai","audit","*","South"],["trang.phan","store","GAP","North"],["trang.phan","marketing","*","*"],["chi.lead","store","*","South"],["chi.lead","sale_project","*","*"]];
   for (const r of R) await db.query("insert into public.responsibilities (ta_id, ticket_type, brand_code, region) values ($1,$2,$3,$4)", [U[r[0]], r[1], r[2], r[3]]);
   await db.query("insert into public.events (name, starts_on, ends_on, enabled) values ('Super Sale 2026', (now() at time zone 'Asia/Ho_Chi_Minh')::date + 3, (now() at time zone 'Asia/Ho_Chi_Minh')::date + 20, true)");
