@@ -816,6 +816,7 @@
         <div class="req__code">${esc(r.code)}${r.event ? " · Sale Project " + esc(r.event) : ""}${hr ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
       ${hr ? ftChipHTML(r) : ""}
+      ${hr ? useRowHTML(r) : ""}
       ${r.state === "rejected" ? `<div class="notice notice--err"><span class="notice__icon">✕</span><div>${esc(r.decidedBy || "HRBP")} từ chối: ${esc(r.decisionNote || "")}</div></div>` : ""}
       ${r.state === "cancelled" && r.cancelReason ? `<div class="hint">Lý do hủy: ${esc(r.cancelReason)}</div>` : ""}
       ${r.state === "approved" && v.up.length ? `<div>
@@ -852,6 +853,25 @@
     return `<div class="ftrow"><button type="button" class="ftchip${n ? (late ? " ftchip--late" : " ftchip--on") : ""}" data-ft="${r.row}" title="${esc(tip)}" aria-label="${esc(tip)}" ${n || at ? "" : "disabled"}>
       <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>
       ${hasAt && at !== n ? `<span class="hint">lúc gửi: <b>${at}</b></span>` : ""}</div>`;
+  }
+  // ---- Store part-time usage in the ticket's month(s) (HRBP · Manager · Admin only). r.use = [{m:"YYYY-MM", req, pending, tickets, filled, people}]
+  // req = shifts (people × days) on the store's pending + approved tickets that month, this ticket included; filled / people = active assignments.
+  const monShort = m => "T" + Number(m.slice(5, 7)) + "/" + m.slice(0, 4);
+  function useRowHTML(r) {
+    if (!r || !Array.isArray(r.use) || !r.use.length) return "";
+    const where = r.type === "audit" ? "Pool" : "Cửa hàng";
+    return `<div class="userows">${r.use.map(u => {
+      const tip = `${where} · ${monShort(u.m)}: ${u.req} ca part-time được yêu cầu trên ${u.tickets} phiếu (kể cả phiếu này)${u.pending ? `, ${u.pending} ca đang chờ duyệt` : ""}; TA đã xếp ${u.filled} ca cho ${u.people} part-timer.`;
+      return `<div class="userow" title="${esc(tip)}" aria-label="${esc(tip)}"><span class="userow__m">${where} · ${monShort(u.m)}</span>
+        <span>Yêu cầu <b>${u.req}</b> ca <span class="hint">(${u.tickets} phiếu${u.pending ? ` · ${u.pending} chờ duyệt` : ""})</span></span>
+        <span class="userow__ok">Đã xếp <b>${u.filled}</b> ca · <b>${u.people}</b> người</span></div>`; }).join("")}</div>`;
+  }
+  function useTableHTML(r) {
+    if (!r || !Array.isArray(r.use) || !r.use.length) return "";
+    return `<h3 class="subhead" style="margin-top:0">Part-time của ${r.type === "audit" ? "pool" : "cửa hàng"} trong tháng</h3>
+      <table class="daytable usetable"><thead><tr><th>Tháng</th><th>Ca yêu cầu</th><th>Chờ duyệt</th><th>Ca đã xếp</th><th>Part-timer</th></tr></thead><tbody>
+      ${r.use.map(u => `<tr><td>${monShort(u.m)}</td><td><b>${u.req}</b> <span class="hint">· ${u.tickets} phiếu</span></td><td>${u.pending}</td><td><b>${u.filled}</b></td><td><b>${u.people}</b></td></tr>`).join("")}</tbody></table>
+      <p class="hint" style="margin:6px 0 14px">Tính cả phiếu này. Ca = số người × số ngày, theo các phiếu đang chờ duyệt và đã duyệt (sau khi giảm/hủy).</p>`;
   }
   function ftListHTML(res) {
     if (!res) return `<p class="hint">${SPIN} Đang tải tuyển dụng full-time…</p>`;
@@ -891,6 +911,7 @@
         ${r.backdate ? `<p class="hint">Nhập bù bởi HRBP · email: ${esc(r.backdateRef || "")}</p>` : ""}
         ${r.ft ? `<h3 class="subhead" style="margin-top:0">Full-time đang tuyển tại ${r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng"} · <span class="${r.ft.late ? "urgtxt" : ""}">${r.ft.n}</span></h3>
           <div id="ftBox" style="margin-bottom:14px">${r.ft.n || ft ? ftListHTML(ft || (r.ft.n ? null : { ok: true, rows: [], atSubmit: r.ftAt })) : ftListHTML({ ok: true, rows: [], atSubmit: r.ftAt })}</div>` : ""}
+        ${useTableHTML(r)}
         ${keys.some(k => k < L.today) ? `<button class="chip" type="button" id="pastT" aria-pressed="${showPast}" style="margin-bottom:10px">${showPast ? "Ẩn ngày đã qua" : "Hiện cả ngày đã qua"}</button>` : ""}
         ${ks.length ? `<table class="daytable"><tbody>${ks.map(k => {
           const st = L.status[r.code + "|" + k]; const hc = r.days[k] || 0, asked = (r.requested || {})[k] || hc;

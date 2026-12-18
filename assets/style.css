@@ -526,3 +526,10 @@ body.has-selbar #view { padding-bottom: 90px; }
 .slotrow__store { font-size: 13px; color: var(--ink-2); }
 .slotrow__why { font-size: 13px; color: var(--err); }
 .pmsave { position: sticky; bottom: 0; margin-top: 12px; padding: 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(30,26,27,.06); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* store part-time usage per month (HRBP · Manager) */
+.userows { display: flex; flex-direction: column; gap: 6px; }
+.userow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 11px; border-radius: 10px; background: #F4F1EE; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.userow__m { font-weight: 700; color: var(--muted); }
+.userow__ok b { color: var(--ok, #1E7A4C); }
+.usetable th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 8px; }

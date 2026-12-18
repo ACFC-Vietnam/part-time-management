@@ -235,6 +235,30 @@ async function seed() {
   r = (await db.query("select distinct ft_at_submit from public.mirror_slots where ticket_id = $1", [tf])).rows; ok(r.length === 1 && r[0].ft_at_submit === 2, "mirror carries snapshot", r);
   await as("hrbp", "pt_cancel", [tf, "test cleanup"]); await as("hrbp", "pt_decide", [tpool, false, "test cleanup"]);
 
+  console.log("• store part-time usage per month on the ticket (0014)");
+  {
+    const t0 = new Date(TODAY), M = new Date(t0.getFullYear(), t0.getMonth() + 5, 1), Md = n => iso(new Date(M.getFullYear(), M.getMonth(), n));
+    const mk = Md(1).slice(0, 7), last = iso(new Date(M.getFullYear(), M.getMonth() + 1, 0)), nextM = iso(new Date(M.getFullYear(), M.getMonth() + 1, 1));
+    const use = async (who, id) => { const x = (await as(who, "pt_list", ["all"])).requests.find(q => q.id === id); return x && x.use; };
+    const tu1 = (await as("st_ods", "pt_submit", [{ ...base, days: { [Md(3)]: 2, [Md(4)]: 1 } }])).id;
+    let u = await use("hrbp", tu1);
+    ok(u && u.length === 1 && u[0].m === mk && u[0].req === 3 && u[0].pending === 3 && u[0].tickets === 1 && u[0].filled === 0 && u[0].people === 0, "HRBP: month usage of a new ticket", u);
+    const tu2 = (await as("st_ods", "pt_submit", [{ ...base, start: "08:00", end: "12:00", days: { [Md(5)]: 1 } }])).id;
+    await as("hrbp", "pt_decide", [tu1, true, null]);
+    r = await as("lead", "pt_ta_save", [tu1, "800101", [Md(3), Md(4)], []]); ok(r.ok && r.added.length === 2, "assign 800101 twice", r);
+    r = await as("lead", "pt_ta_save", [tu1, "800102", [Md(3)], []]); ok(r.ok && r.added.length === 1, "assign 800102 once", r);
+    u = await use("mgr", tu2);
+    ok(u && u[0].req === 4 && u[0].pending === 1 && u[0].tickets === 2 && u[0].filled === 3 && u[0].people === 2, "Manager: store totals across tickets — requested 4, assigned 3 shifts by 2 people", u);
+    const tu3 = (await as("st_ods", "pt_submit", [{ ...base, start: "13:00", end: "17:00", days: { [Md(6)]: 3 } }])).id;
+    await as("hrbp", "pt_decide", [tu3, false, "test"]);
+    u = await use("hrbp", tu2); ok(u[0].req === 4 && u[0].tickets === 2, "rejected ticket not counted", u);
+    const tu4 = (await as("st_ods", "pt_submit", [{ ...base, start: "18:00", end: "22:00", days: { [last]: 1, [nextM]: 1 } }])).id;
+    u = await use("hrbp", tu4); ok(u && u.length === 2 && u[0].m === mk && u[1].m === nextM.slice(0, 7) && u[1].req === 1, "ticket across two months gets both months", u);
+    ok((await use("ta1", tu1)) === undefined && (await use("lead", tu1)) === undefined, "TA / TA Lead do not get usage");
+    ok((await use("st_ods", tu1)) === undefined, "store does not get usage");
+    for (const t of [tu1, tu2, tu4]) await as("hrbp", "pt_cancel", [t, "test cleanup"]);
+  }
+
   console.log("• caps (0011): 15 days per ticket, hours per month");
   r = await as("st_ods", "pt_meta"); ok(r.maxDays === 15 && Number(r.maxHoursMonth) === 94, "meta has both caps", { d: r.maxDays, h: r.maxHoursMonth });
   const many = n => { const o = {}; for (let i = 0; i < n; i++) o[D(20 + i)] = 1; return o; };

@@ -56,6 +56,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click("#toList"); await page.waitForSelector(".req"); ok((await text()).includes("Chờ HRBP duyệt"), "list shows pending");
   ok((await text()).includes("GẤP"), "urgent tag in list");
   ok((await page.locator(".ftchip").count()) === 0 && !(await text()).includes("FT đang tuyển"), "store does not see full-time count");
+  ok((await page.locator(".userow").count()) === 0, "store does not see month usage");
   // Sale Project
   await page.click('[data-tab="new"]'); await page.waitForSelector("#typeChips");
   await page.click('[data-type="sale_project"]'); await page.click('[data-shift="08:00-22:00"]');
@@ -77,11 +78,14 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await text()).includes(code1), "HRBP sees pending ticket");
   const ftc = page.locator(`.req:has-text("${code1}") .ftchip`);
   ok(/FT đang tuyển\s*2/.test(await ftc.innerText()) && /1 trễ/.test(await ftc.innerText()), "pending card shows FT 2 · 1 late");
+  const ur = await page.locator(`.req:has-text("${code1}") .userow`).first().innerText();
+  ok(/Cửa hàng · T\d+\/\d{4}/.test(ur) && /Yêu cầu\s*\d+\s*ca/.test(ur) && /chờ duyệt/.test(ur) && /Đã xếp\s*\d+\s*ca/.test(ur), "pending card shows store's month usage", ur);
   await ftc.click(); await page.waitForSelector(".ftlist__item"); await snap("hrbp-ft-list");
   const ftTxt = await page.locator("#modalBody").innerText();
   ok(/Sales Associate/.test(ftTxt) && /Trễ hạn/.test(ftTxt) && /45/.test(ftTxt) && /Nguyen Lan Chi/.test(ftTxt) && /Lúc gửi yêu cầu: 2/.test(ftTxt), "FT list: position, late, days open, PIC, snapshot");
   await page.click("#modalBody [data-close]");
   await page.click(`.req:has-text("${code1}") [data-detail]`); await page.waitForSelector("#modalBody .ftlist__item"); ok(true, "ticket detail shows FT list"); await snap("hrbp-detail-ft");
+  ok((await page.locator("#modalBody .usetable tbody tr").count()) >= 1, "ticket detail shows month usage table");
   await page.click("#modalBody [data-close]");
   await page.click(`.req:has-text("${code1}") [data-approve]`); await page.fill("#apNote", "OK, ưu tiên ngày gấp"); await page.click("#apOk");
   await page.waitForTimeout(700); ok((await toastText()).includes("Đã duyệt"), "approved toast");
@@ -96,6 +100,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await loginHR("loan.mai", "ta123456");
   await page.waitForSelector("[data-ta-open]"); await snap("ta-shifts");
   ok(/FT đang tuyển\s*2/.test(await page.locator(`.req:has([data-ta-open="${code1}"]) .ftchip`).innerText()), "TA card shows FT count");
+  ok((await page.locator(".userow").count()) === 0, "TA does not see month usage");
   await page.click(`[data-ta-open="${code1}"]`); await page.waitForSelector("#candList");
   await page.fill("#candQ", "ANH");
   ok(/còn 94h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
