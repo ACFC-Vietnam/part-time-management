@@ -536,3 +536,4 @@ body.has-selbar #view { padding-bottom: 90px; }
 
 /* 15-day cap reached: unselected days are greyed out and cannot be picked */
 .day.is-capped, .day.is-capped:hover { background: #EEEAE7; color: #B8AFAB; border-color: transparent; cursor: not-allowed; }
+.cal__quick .btn:disabled { opacity: .45; cursor: not-allowed; }
