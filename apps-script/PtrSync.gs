@@ -30,7 +30,8 @@ const PTR = {
   // PT DB ▸ Processed Data (header row 3, data from row 5)
   PEOPLE: { sheet: "Processed Data", headerRow: 3, firstRow: 5,
     msnv: "ID_MSNV", name: "Họ & Tên", phone: "Số điện thoại", cccd: "Số Căn cước Công dân (CCCD)",
-    verified: "Xác nhận thông tin", area: "Khu vực làm việc", province: "Tỉnh/ Thành phố", provinceOccurrence: 2 },
+    verified: "Xác nhận thông tin", area: "Khu vực làm việc", province: "Tỉnh/ Thành phố", provinceOccurrence: 2,
+    verifiedAt: "First verification time" },   // Phase 2: registration day = first scan within N days after this
   VERIFIED: v => v === true || /^(true|yes|x|✓|ok|đã|da |verified|confirmed|xác nhận|xac nhan)/i.test(String(v).trim()),
   DEPT_CODES: ["MKT", "SPJ", "IT", "HR", "OPS", "ECM", "VMD"],
   NORTH: /hà nội|ha noi|hải phòng|hai phong|quảng ninh|quang ninh|bắc ninh|bac ninh|hải dương|hai duong|nam định|nam dinh|thái nguyên|thai nguyen|vĩnh phúc|vinh phuc/i
@@ -114,7 +115,9 @@ function syncStores() {
   const setup = SpreadsheetApp.openById(PTR.RRT_ID).getSheetByName("Set up").getRange("A2:O").getValues();
   const mall = {}, brandName = {}, setupRows = {};
   setup.forEach(r => {
-    if (r[1]) { mall[norm_(r[1])] = { code: String(r[6] || "").trim(), name: String(r[5] || "").trim() }; setupRows[norm_(r[1])] = r; }
+    // Set up: D = LOCATION NAME (reliable); F/G = Mall Name / Code are shifted against the rows (19/12/2026) → code only when F = D
+    if (r[1]) { const loc = String(r[3] || "").trim(), mn = String(r[5] || "").trim();
+      mall[norm_(r[1])] = { code: norm_(mn) && norm_(mn) === norm_(loc) ? String(r[6] || "").trim() : "", name: loc }; setupRows[norm_(r[1])] = r; }
     if (r[13] && r[14]) brandName[String(r[14]).trim()] = String(r[13]).trim();
   });
   const out = {}, rmap = regionMap_();
@@ -122,13 +125,13 @@ function syncStores() {
     const name = String(r[0] || "").trim().toUpperCase(); if (!name) return;
     const m = mall[norm_(name)] || {};
     out[name] = { name, brand_code: String(r[2] || "").trim(), brand_name: String(r[1] || brandName[String(r[2]).trim()] || "").trim() || null,
-      city: String(r[3] || "").trim(), region: r[4] === "North" ? "North" : "South", mall_code: m.code || null, mall_name: m.name || String(r[6] || "").trim() || null,
+      city: String(r[3] || "").trim(), region: r[4] === "North" ? "North" : "South", mall_code: m.code || null, mall_name: String(r[6] || "").trim() || m.name || null,   // Store Info H = LOCATION NAME
       status: String(r[7] || "Open").trim() || "Open", synced_at: new Date().toISOString() };
   });
   Object.keys(setupRows).forEach(k => {                      // stores only in RRT Set up
     const r = setupRows[k], name = String(r[1]).trim().toUpperCase(); if (out[name] || !r[0]) return;
     out[name] = { name, brand_code: String(r[0]).trim(), brand_name: brandName[String(r[0]).trim()] || null, city: String(r[2] || "").trim(),
-      region: regionOf_(r[2], rmap), mall_code: String(r[6] || "").trim() || null, mall_name: String(r[5] || "").trim() || null, status: "Open", synced_at: new Date().toISOString() };
+      region: regionOf_(r[2], rmap), mall_code: (mall[k] || {}).code || null, mall_name: String(r[3] || "").trim() || null, status: "Open", synced_at: new Date().toISOString() };
   });
   const rows = Object.keys(out).map(k => out[k]).filter(s => s.brand_code && s.city);
   upsert_("stores", rows, "name");
@@ -140,8 +143,9 @@ function syncPeople() {
   const C = PTR.PEOPLE, sh = SpreadsheetApp.openById(PTR.PT_DB_ID).getSheetByName(C.sheet);
   const header = sh.getRange(C.headerRow, 1, 1, sh.getLastColumn()).getValues()[0];
   const ix = { msnv: colIndex_(header, C.msnv), name: colIndex_(header, C.name), phone: colIndex_(header, C.phone), cccd: colIndex_(header, C.cccd),
-    verified: colIndex_(header, C.verified), area: colIndex_(header, C.area), province: colIndex_(header, C.province, C.provinceOccurrence) };
-  Object.keys(ix).forEach(k => { if (ix[k] < 0 && k !== "area") throw new Error("PT DB: không thấy cột " + C[k]); });
+    verified: colIndex_(header, C.verified), area: colIndex_(header, C.area), province: colIndex_(header, C.province, C.provinceOccurrence),
+    verifiedAt: colIndex_(header, C.verifiedAt) };
+  Object.keys(ix).forEach(k => { if (ix[k] < 0 && k !== "area" && k !== "verifiedAt") throw new Error("PT DB: không thấy cột " + C[k]); });
   const n = sh.getLastRow() - C.firstRow + 1; if (n <= 0) return "0 người";
   const data = sh.getRange(C.firstRow, 1, n, header.length).getValues(), rmap = regionMap_(), byMsnv = {};
   data.forEach(r => {
@@ -150,6 +154,8 @@ function syncPeople() {
     const city = String((ix.area >= 0 && r[ix.area]) || r[ix.province] || "").trim();
     byMsnv[msnv] = { msnv, full_name: String(r[ix.name] || msnv).trim().toUpperCase(), city: city || null, region: city ? regionOf_(city, rmap) : null,
       phone: pc.phone, cccd_last4: pc.last4, verified: PTR.VERIFIED(r[ix.verified]), active: true, synced_at: new Date().toISOString() };
+    const va = ix.verifiedAt >= 0 ? r[ix.verifiedAt] : null;
+    if (va instanceof Date && !isNaN(va)) byMsnv[msnv].verified_at = va.toISOString();
   });
   const rows = Object.keys(byMsnv).map(k => byMsnv[k]);
   upsert_("people", rows, "msnv");

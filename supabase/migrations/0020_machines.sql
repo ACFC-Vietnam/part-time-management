@@ -28,26 +28,45 @@ create table if not exists public.machines (
 );
 alter table public.machines enable row level security;
 
--- Machine name "[City] [Brand] [Store part]", e.g. "HAN SWA VCC Ba Trieu" (old builder: MACHINE_PREFIX_TOKENS = 2).
--- Every word of the store part must appear in the store name (accents ignored). One store → store; several stores in
--- one mall → that mall; a Sale Project whose machine_name matches → the project. Otherwise left for Admin.
+-- Words for matching: accents off, punctuation to spaces, common spellings unified (centre = center, aeon = aem).
+create or replace function private.norm_words(s text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(private.fold(s), '[^a-z0-9]+', ' ', 'g'),
+         '\mcentre\M', 'center', 'g'), '\maeon( mall)?\M', 'aem', 'g'), '\s+', ' ', 'g')) $$;
+
+-- Machine name "[City] [Brand] [Store part]", e.g. "HAN Nike VCC Ba Trieu" (old builder: MACHINE_PREFIX_TOKENS = 2).
+-- Brand-strict: the brand word must name a brand ("Nike" → NIK, "Levis" → LEV); then every store-part word must be in the
+-- store name. One store → that store; several stores in one mall → the mall. If the brand word is not a brand, or no store
+-- of that brand fits, the words may still point to ONE mall (→ mall), never to a single store. A Sale Project whose
+-- machine_name matches → the project. Anything else is left for Admin ▸ Máy chấm công.
 create or replace function private.machine_guess(nm text, out store_id bigint, out mall_key text, out event_id bigint)
 language plpgsql stable security definer set search_path = '' as $$
-declare toks text[] := regexp_split_to_array(private.fold(nm), ' '); part text[]; brand text; ids bigint[]; malls text[];
+declare toks text[] := regexp_split_to_array(private.norm_words(nm), ' '); tok text; brands text[]; part text[]; ids bigint[]; malls text[];
 begin
-  select e.id into event_id from public.events e where private.fold(e.machine_name) = private.fold(nm) order by e.starts_on desc limit 1;
+  select e.id into event_id from public.events e where private.norm_words(e.machine_name) = private.norm_words(nm) order by e.starts_on desc limit 1;
   if event_id is not null then return; end if;
-  if array_length(toks, 1) < 3 then return; end if;
-  brand := toks[2]; part := toks[3:];
-  select array_agg(s.id), array_agg(distinct private.mall_key(s.mall_name)) into ids, malls
-    from public.stores s
-   where (select bool_and((' ' || private.fold(s.name) || ' ') like ('% ' || w || ' %')) from unnest(part) w)
-     and (private.fold(s.brand_code) = brand or not exists (
-           select 1 from public.stores s2 where private.fold(s2.brand_code) = brand
-              and (select bool_and((' ' || private.fold(s2.name) || ' ') like ('% ' || w || ' %')) from unnest(part) w)));
-  if array_length(ids, 1) = 1 then store_id := ids[1];
-  elsif array_length(ids, 1) > 1 and array_length(malls, 1) = 1 and malls[1] is not null then mall_key := malls[1];
+  if coalesce(array_length(toks, 1), 0) < 2 then return; end if;
+  tok := toks[2];
+  select array_agg(distinct s.brand_code) into brands from public.stores s
+   where length(tok) >= 2 and (lower(s.brand_code) = tok or tok like lower(s.brand_code) || '%'
+      or replace(private.norm_words(s.brand_name), ' ', '') like tok || '%');
+  part := case when brands is not null then toks[3:] else toks[2:] end;
+  if coalesce(array_length(part, 1), 0) = 0 then return; end if;
+  if brands is not null then
+    select array_agg(s.id), array_agg(distinct private.mall_key(s.mall_name)) into ids, malls
+      from public.stores s
+     where s.brand_code = any(brands)
+       and (select bool_and((' ' || private.norm_words(s.name) || ' ') like ('% ' || w || ' %')) from unnest(part) w);
+    if array_length(ids, 1) = 1 then store_id := ids[1]; return; end if;
+    if array_length(ids, 1) > 1 then
+      if array_length(malls, 1) = 1 and malls[1] is not null then mall_key := malls[1]; end if;
+      return;
+    end if;
   end if;
+  -- no store of that brand fits: the place words may still name one mall
+  select array_agg(distinct private.mall_key(s.mall_name)) into malls from public.stores s
+   where (select bool_and((' ' || private.norm_words(s.name) || ' ') like ('% ' || w || ' %')) from unnest(part) w);
+  if array_length(malls, 1) = 1 and malls[1] is not null then mall_key := malls[1]; end if;
 end $$;
 
 -- Find or create the machine row for a name; refreshes an automatic match.
