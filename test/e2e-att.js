@@ -80,6 +80,7 @@ function machineCsv() {
   const waitToast = async re => { await page.waitForFunction(r => { const t = document.getElementById("toast"); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 15000 }).catch(() => {}); return page.locator("#toast").innerText(); };
   async function loginHR(acc) { await page.goto(BASE); await page.waitForSelector(".login"); await page.click('[data-group="ta"]'); await page.fill("#fAcc", acc); await page.fill("#fPw", "Test1234!"); await page.click("#loginBtn"); await page.waitForSelector(".tabs"); }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); await page.evaluate(() => localStorage.clear()); await page.goto(BASE); await page.waitForSelector(".login"); }
+  let t;
   const tab = async label => { await page.click(`.tab:has-text("${label}")`); await page.waitForTimeout(400); };
 
   console.log("• TA Lead uploads 01–15/12");
@@ -100,12 +101,23 @@ function machineCsv() {
   await page.click("#upOpen");
   await page.waitForSelector(".atbatches");
   ok((await page.locator(".atbatches tbody tr").count()) === 2, "2 store timesheets (Owndays + Nike)");
+  await page.click('[data-lv="shift"]'); await page.waitForSelector(".atbatches tfoot");
+  t = await app();
+  ok((await page.locator(".atshifts tbody tr").count()) >= 5 && /Giờ còn thiếu/.test(t) && /Tổng/.test(t), "View 2 by shift: store × shift rows");
+  await snap("by-shift");
+  await page.click('.atbatches tr[data-shift="09:00–14:00"]:has-text("OWNDAYS")'); await page.waitForSelector(".atgrid tr.is-focus");
+  ok(true, "shift row opens the grid on that shift");
+  await page.click("#atBack"); await page.waitForSelector(".atbatches"); await page.click('[data-lv="store"]'); await page.waitForSelector(".atbatches tbody tr");
   await snap("batches");
   await page.click('.atbatches tr:has-text("OWNDAYS SAIGON CENTER HCM")');
   await page.waitForSelector(".atlines");
-  let t = await app();
+  t = await app();
   ok(/TA đang soát/.test(t) && /Liền ca/.test(t) && /Thiếu giờ ra/.test(t) && /Ngày đăng ký vân tay/.test(t), "View 2 shows flags (Liền ca, missing Out, registration)");
   await snap("batch-draft");
+  await page.click('[data-lnv="grid"]'); await page.waitForSelector(".atgrid");
+  ok((await page.locator(".atgrid tbody tr").count()) >= 4 && (await page.locator(".atchip--err").count()) >= 3, "shift × day grid with missing shifts in red");
+  await snap("batch-grid");
+  await page.click('[data-lnv="line"]'); await page.waitForSelector(".atlines");
   await page.click("#atSend"); const tt = await waitToast(/Liền ca/);
   ok(/Liền ca/.test(tt), "send blocked while Liền ca pending", tt);
   await page.click('[data-edit]:has-text("Liền ca")'); await page.waitForSelector("#edB2bOk");

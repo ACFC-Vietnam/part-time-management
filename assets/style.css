@@ -616,3 +616,31 @@ body.has-selbar #view { padding-bottom: 90px; }
 .atkpi:hover { border-color: var(--wine); }
 .atkpi--warn { border-color: #F1DDB5; background: var(--warn-50); }
 .kpi--main.atkpi { color: #fff; }
+/* View 2 by shift: shift × day grid */
+.atgrid th, .atgrid td { vertical-align: top; }
+.tablecard .atgrid th, .tablecard .atgrid td { padding: 8px 6px; }
+.tablecard .atgrid th:first-child { padding-left: 14px; }
+.atgrid td { min-width: 50px; white-space: normal; border-left: 1px solid #F3EEEB; }
+.tablecard .atgrid th, .tablecard .atgrid td { padding-left: 5px; padding-right: 5px; }
+.atgrid__shift { min-width: 112px; background: #FAF7F5; position: sticky; left: 0; z-index: 1; }
+.atgrid tr.is-focus th, .atgrid tr.is-focus td { background: #FFF8EC; }
+.atchip { display: inline-block; border: 1px solid transparent; border-radius: 999px; padding: 2px 8px; margin: 0 4px 4px 0; font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1.5; cursor: pointer; white-space: nowrap; }
+.atchip--ok { background: var(--ok-50); color: var(--ok); border-color: #CBE6D6; }
+.atchip--warn { background: var(--warn-50); color: #8A5600; border-color: #F1DDB5; }
+.atchip--err { background: var(--err-50); color: var(--err); border-color: #F3CFCB; }
+.atchip:hover { border-color: currentColor; }
+.atbatches tfoot td { border-top: 2px solid var(--line); background: #FAF7F5; }
+@media (max-width: 720px) {
+  .card.tscroll:has(.atshifts) { overflow: visible; }
+  .atshifts thead { display: none; }
+  .atshifts, .atshifts tbody, .atshifts tfoot { display: block; width: 100%; }
+  .atshifts tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .atshifts td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; }
+  .atshifts td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); }
+  .atshifts td.c-store { grid-column: 1 / -1; }
+  .atshifts td.c-shift { grid-column: 1 / 3; align-self: center; }
+  .atshifts td.c-st { grid-column: 3; }
+  .atshifts tfoot td.c-shift, .atshifts tfoot td.c-st { display: none; }
+  .atshifts tfoot td { background: none !important; }
+  .atshifts tfoot tr { background: #FAF7F5; }
+}
