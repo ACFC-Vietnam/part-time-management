@@ -70,11 +70,11 @@
     const P = A.periods;
     const store = !hrRole();
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">${store ? "Bảng công" : "Chấm công"}</h1>
+      <div class="listhead atlh"><div><h1 class="page-title">${store ? "Bảng công" : "Chấm công"}</h1>
         <p class="page-sub" style="margin:0">${store ? "Bảng công của cửa hàng theo từng kỳ (01–15, 16–cuối tháng). Kiểm tra và xác nhận khi TA gửi." :
           "Dữ liệu máy chấm công theo kỳ (01–15, 16–cuối tháng) → bảng công theo cửa hàng → TA soát → Cửa hàng xác nhận → TA hoàn tất → HRBP xác nhận."}</p></div>
         <div style="display:flex;gap:8px">${P && P.canUpload ? `<button class="btn btn--primary btn--sm" type="button" id="atUp">⬆ Tải dữ liệu chấm công</button>` : ""}
-          <button class="btn btn--ghost btn--sm" type="button" id="atRe">↻</button></div></div>
+          <button class="btn btn--ghost btn--sm" type="button" id="atRe">↻ Làm mới</button></div></div>
       ${!P ? `<div class="skeleton"></div>` : !P.periods.length ? `<div class="card empty"><div class="empty__icon">⏱</div><div>${store ? "Chưa có bảng công nào được gửi cho cửa hàng." : "Chưa có dữ liệu chấm công. " + (P.canUpload ? "Bấm “Tải dữ liệu chấm công” để bắt đầu." : "Admin / TA Lead sẽ tải dữ liệu máy chấm công.")}</div></div>` :
         `<div class="atperiods">${P.periods.map(p => periodCard(p, P)).join("")}</div>`}`;
     view.querySelector("#atRe").addEventListener("click", () => { A.periods = null; renderPeriods(view); });
@@ -251,16 +251,16 @@
       && (!F.q || (b.label || "").toLowerCase().includes(F.q.toLowerCase())));
     const tot = (B || []).reduce((a, b) => { a.lines += b.lines; a.issues += b.issues; a.conv += Number(b.conv); return a; }, { lines: 0, issues: 0, conv: 0 });
     view.innerHTML = `
-      <div class="listhead"><div><button class="linkbtn" type="button" id="atBack">← Các kỳ</button>
+      <div class="listhead atlh"><div><button class="linkbtn" type="button" id="atBack">← Các kỳ</button>
         <h1 class="page-title">Bảng công kỳ ${esc(label)}</h1>
         <p class="page-sub" style="margin:0">${B ? `${B.length} bảng công · ${num(tot.lines, 0)} dòng · ${num(tot.issues, 0)} dòng cần xem · ${num(tot.conv)} giờ quy đổi` : "Đang tải…"}</p></div>
-        <button class="btn btn--ghost btn--sm" type="button" id="atRe">↻</button></div>
-      <div class="card toolbar">
-        <input class="input input--sm" id="atQ" placeholder="Tìm cửa hàng…" value="${esc(F.q)}">
-        <select class="select input--sm" id="atS"><option value="">Mọi trạng thái</option>${Object.keys(STATUS).map(k => `<option value="${k}"${F.status === k ? " selected" : ""}>${esc(STATUS[k][0])}</option>`).join("")}<option value="overdue"${F.status === "overdue" ? " selected" : ""}>Cửa hàng quá hạn 2 ngày</option></select>
+        <button class="btn btn--ghost btn--sm" type="button" id="atRe">↻ Làm mới</button></div>
+      <div class="toolbar">
+        <input class="input" id="atQ" style="max-width:280px" placeholder="Tìm cửa hàng…" value="${esc(F.q)}">
+        <select class="select" id="atS" style="max-width:260px"><option value="">Mọi trạng thái</option>${Object.keys(STATUS).map(k => `<option value="${k}"${F.status === k ? " selected" : ""}>${esc(STATUS[k][0])}</option>`).join("")}<option value="overdue"${F.status === "overdue" ? " selected" : ""}>Cửa hàng quá hạn 2 ngày</option></select>
         <label class="check"><input type="checkbox" id="atI"${F.issues ? " checked" : ""}> Chỉ bảng có dòng cần xem</label></div>
       ${!B ? `<div class="skeleton"></div>` : !list.length ? `<div class="card empty"><div>Không có bảng công phù hợp.</div></div>` : `
-      <div class="card tscroll"><table class="dtable atbatches"><thead><tr><th class="l">Cửa hàng / đơn vị</th><th class="l">Trạng thái</th><th>Dòng</th><th>Cần xem</th><th>Liền ca chờ</th><th>Không đồng ý</th><th>Giờ quy đổi</th><th class="l">Hạn cửa hàng</th></tr></thead>
+      <div class="card tscroll tablecard"><table class="dtable atbatches"><thead><tr><th class="l">Cửa hàng / đơn vị</th><th class="l">Trạng thái</th><th>Dòng</th><th>Cần xem</th><th>Liền ca chờ</th><th>Không đồng ý</th><th>Giờ quy đổi</th><th class="l">Hạn cửa hàng</th></tr></thead>
         <tbody>${list.map(b => `<tr data-batch="${b.id}" class="atrow">
           <td class="l"><b>${esc(b.label)}</b><div class="hint">${b.people} người${b.canEdit ? " · bạn phụ trách" : ""}</div></td>
           <td class="l">${badge(b.status)}${b.overdue ? ` <span class="tag tag--warn">quá hạn</span>` : ""}</td>
@@ -321,22 +321,22 @@
     const showPay = R.pay;
     const picked = Object.keys(picks).length;
     view.innerHTML = `
-      <div class="listhead"><div><button class="linkbtn" type="button" id="atBack">← ${A.period ? "Kỳ " + esc(b.period) : "Chấm công"}</button>
+      <div class="listhead atlh"><div><button class="linkbtn" type="button" id="atBack">← ${A.period ? "Kỳ " + esc(b.period) : "Chấm công"}</button>
         <h1 class="page-title">${esc(b.label)} ${badge(b.status)}</h1>
         <p class="page-sub" style="margin:0">Kỳ ${esc(b.period)} · ${b.people} người · ${R.lines.length} dòng · ${b.issues} cần xem · <b>${num(tot.conv)}</b> giờ quy đổi${showPay ? ` · <b>${vnd(tot.pay)}</b>` : ""}</p></div>
         <div class="atactions">${actions.join("")}</div></div>
-      <div class="notice atn notice--info" style="margin-bottom:10px">${info}</div>
-      ${b.reopenReason ? `<div class="notice atn notice--warn" style="margin-bottom:10px">Đã mở lại: ${esc(b.reopenReason)}</div>` : ""}
-      ${mode === "verify" ? `<div class="notice atn notice--warn" style="margin-bottom:10px">Đánh dấu <b>Không đồng ý</b> ở dòng sai và ghi lý do. Các dòng còn lại được xem là <b>đồng ý</b>.
+      <div class="notice atn notice--info" style="margin-bottom:14px">${info}</div>
+      ${b.reopenReason ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Đã mở lại: ${esc(b.reopenReason)}</div>` : ""}
+      ${mode === "verify" ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Đánh dấu <b>Không đồng ý</b> ở dòng sai và ghi lý do. Các dòng còn lại được xem là <b>đồng ý</b>.
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary btn--sm" type="button" id="atVerify">Xác nhận (${R.lines.length - picked} đồng ý · ${picked} không đồng ý)</button><button class="btn btn--ghost btn--sm" type="button" id="atCancelMode">Huỷ</button></div></div>` : ""}
-      ${mode === "decide" ? `<div id="atPrev" class="notice atn notice--warn" style="margin-bottom:10px"><span class="spinner"></span> Đang tính phần chi thêm…</div>` : ""}
-      <div class="card toolbar">
+      ${mode === "decide" ? `<div id="atPrev" class="notice atn notice--warn" style="margin-bottom:14px"><span class="spinner"></span> Đang tính phần chi thêm…</div>` : ""}
+      <div class="toolbar">
         <div class="seg" role="group" aria-label="Phiên bản giờ">
           <button class="chip" type="button" data-ver="w" aria-pressed="${A.version === "w"}">Trong ca (chính thức)</button>
           <button class="chip" type="button" data-ver="a" aria-pressed="${A.version === "a"}">Thực tế</button></div>
         <label class="check"><input type="checkbox" id="atOnly"${A.filter.issuesOnly ? " checked" : ""}> Chỉ dòng cần xem</label>
         <span class="hint">N = ngày · Đ = đêm (22–06) · LN/LĐ = ngày lễ · Giờ quy đổi làm tròn 0,5 mỗi ca</span></div>
-      <div class="card tscroll"><table class="dtable atlines"><thead><tr>
+      <div class="card tscroll tablecard"><table class="dtable atlines"><thead><tr>
         <th class="l">Ngày</th><th class="l">Nhân viên</th><th class="l">Ca</th><th class="l">Vào</th><th class="l">Ra</th><th class="l">Giờ</th><th>Quy đổi</th>${showPay ? "<th>Tạm tính</th>" : ""}
         <th class="l">Ghi chú</th><th class="l">Cửa hàng</th><th class="l">HRBP</th><th class="l"></th></tr></thead>
         <tbody>${lines.map(l => lineRow(l, C, mode, showPay)).join("") || `<tr><td class="l hint" colspan="12">Không có dòng.</td></tr>`}</tbody></table></div>`;
@@ -411,7 +411,7 @@
         <div style="margin-top:8px;display:flex;gap:8px"><button class="btn btn--primary btn--sm" type="button" id="edB2bOk"${l.b2b === "confirmed" ? " disabled" : ""}>Xác nhận Liền ca</button><button class="btn btn--ghost btn--sm" type="button" id="edB2bSplit"${l.b2b === "split" ? " disabled" : ""}>Tách ca</button></div></div>` : ""}
       <div class="row2"><label class="field"><span class="field__label">Giờ vào</span><div style="display:flex;gap:6px"><input class="input" type="date" id="edInD" value="${esc(inD)}"><input class="input" type="time" id="edInT" value="${esc(inT)}"></div></label>
         <label class="field"><span class="field__label">Giờ ra</span><div style="display:flex;gap:6px"><input class="input" type="date" id="edOutD" value="${esc(outD)}"><input class="input" type="time" id="edOutT" value="${esc(outT)}"></div></label></div>
-      <label class="check" style="margin-bottom:10px"><input type="checkbox" id="edOv"${l.override ? " checked" : ""}> Tính cả giờ ngoài ca (OT được cửa hàng yêu cầu) — cần HRBP xác nhận</label>
+      <label class="check" style="margin-bottom:14px"><input type="checkbox" id="edOv"${l.override ? " checked" : ""}> Tính cả giờ ngoài ca (OT được cửa hàng yêu cầu) — cần HRBP xác nhận</label>
       <label class="field"><span class="field__label">Lý do điều chỉnh (bắt buộc)</span><textarea class="textarea" id="edR" rows="2" placeholder="VD: Quên quẹt ra, cửa hàng xác nhận về lúc 22:05">${esc(l.adjReason || "")}</textarea></label>
       <div class="modal__actions">${l.adjIn || l.adjOut || l.override ? `<button class="btn btn--danger" type="button" id="edClear">Bỏ điều chỉnh</button>` : ""}
         <button class="btn btn--ghost" type="button" data-close>Đóng</button><button class="btn btn--primary" type="button" id="edSave">Lưu điều chỉnh</button></div>`, true);
@@ -434,7 +434,7 @@
     if (!l) return;
     const M = U().openModal(`<h2 class="modal__title">Cập nhật lại · ${esc(l.name)} · ${esc(dmyFull(l.date))}</h2>
       <p class="hint">Mỗi dòng chỉ được cập nhật lại <b>1 lần</b> sau khi HRBP quyết định; dòng sẽ quay lại HRBP xem xét.</p>
-      <div class="seg" style="margin-bottom:10px"><label class="check"><input type="radio" name="lt" value="1" checked> Đồng ý</label><label class="check"><input type="radio" name="lt" value="0"> Không đồng ý</label></div>
+      <div class="seg" style="margin-bottom:14px"><label class="check"><input type="radio" name="lt" value="1" checked> Đồng ý</label><label class="check"><input type="radio" name="lt" value="0"> Không đồng ý</label></div>
       <textarea class="textarea" id="ltN" rows="3" placeholder="Nội dung cập nhật…"></textarea>
       <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Huỷ</button><button class="btn btn--primary" type="button" id="ltOk">Gửi cập nhật</button></div>`);
     M.querySelector("#ltOk").addEventListener("click", async ev => {
@@ -487,19 +487,20 @@
     const k = P ? P.people.reduce((a, p) => { a.n++; a.conv += Number(p.conv); a.proj += Number(p.projected); a.red += p.level === "red"; a.amber += p.level === "amber"; a.pay += Number(p.pay || 0); return a; }, { n: 0, conv: 0, proj: 0, red: 0, amber: 0, pay: 0 }) : null;
     const th = (key, label) => `<th><button type="button" data-sort="${key}" class="${A.peopleSort === key ? "is-sorted" : ""}">${label}</button></th>`;
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Tổng hợp giờ theo người</h1>
+      <div class="listhead atlh"><div><h1 class="page-title">Tổng hợp giờ theo người</h1>
         <p class="page-sub" style="margin:0">Giờ chính thức (trong ca + điều chỉnh đã duyệt). <b>Dự kiến cuối tháng</b> = giờ đã chấm + giờ các ca đã xếp còn lại (quy đổi).
         ${P ? ` Giới hạn <b>${num(P.cap)}</b> giờ quy đổi${P.pay && P.threshold > 0 ? ` · ngưỡng thu nhập <b>${vnd(P.threshold)}</b>` : P.pay ? " · ngưỡng thu nhập chưa đặt" : ""}.` : ""}</p></div>
-        <div style="display:flex;gap:8px"><select class="select input--sm" id="pmM">${months.map(m => `<option value="${m}"${m === A.peopleMonth ? " selected" : ""}>Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}</option>`).join("")}</select>
-          <button class="btn btn--ghost btn--sm" type="button" id="pmRe">↻</button></div></div>
+        <button class="btn btn--ghost btn--sm" type="button" id="pmRe">↻ Làm mới</button></div>
+      <div class="toolbar"><select class="select" id="pmM" style="max-width:220px">${months.map(m => `<option value="${m}"${m === A.peopleMonth ? " selected" : ""}>Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}</option>`).join("")}</select>
+        ${P ? `<label class="check"><input type="checkbox" id="pmW"${A.peopleWarn ? " checked" : ""}> Chỉ người cảnh báo</label>` : ""}</div>
       ${!P ? `<div class="skeleton"></div>` : `
-      ${P.forecast ? `<div class="notice atn notice--warn" style="margin-bottom:10px">Đã có dữ liệu kỳ 01–15: <b>màu cam</b> là dự báo (≥ 80% giới hạn đến cuối tháng); <b>màu đỏ</b> là vượt giới hạn.</div>` : ""}
+      ${P.forecast ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Đã có dữ liệu kỳ 01–15: <b>màu cam</b> là dự báo (≥ 80% giới hạn đến cuối tháng); <b>màu đỏ</b> là vượt giới hạn.</div>` : ""}
       <div class="kpis"><div class="kpi kpi--main"><div class="kpi__label">Người</div><div class="kpi__value">${k.n}</div><div class="kpi__sub">${num(k.conv)} giờ quy đổi đã chấm</div></div>
         <div class="kpi"><div class="kpi__label">Dự kiến cả tháng</div><div class="kpi__value">${num(k.proj)}</div><div class="kpi__sub">giờ quy đổi</div></div>
         <div class="kpi"><div class="kpi__label">Cảnh báo (cam)</div><div class="kpi__value" style="color:var(--warn)">${k.amber}</div><div class="kpi__sub">≥ 80% giới hạn</div></div>
         <div class="kpi"><div class="kpi__label">Vượt (đỏ)</div><div class="kpi__value" style="color:var(--err)">${k.red}</div><div class="kpi__sub">${P.pay ? vnd(k.pay) + " tạm tính" : "vượt giới hạn"}</div></div></div>
-      <div class="card toolbar"><label class="check"><input type="checkbox" id="pmW"${A.peopleWarn ? " checked" : ""}> Chỉ người cảnh báo</label><span class="hint">N/Đ/LN/LĐ: giờ ngày, đêm, lễ ngày, lễ đêm (chưa quy đổi)</span></div>
-      <div class="card tscroll"><table class="dtable"><thead><tr><th class="l">Nhân viên</th>${th("shifts", "Ca")}<th>N</th><th>Đ</th><th>LN</th><th>LĐ</th>${th("conv", "Quy đổi")}${th("projected", "Dự kiến cuối tháng")}
+      <p class="hint" style="margin:0 0 8px">N / Đ / LN / LĐ: giờ ngày, đêm (22–06), lễ ngày, lễ đêm — chưa quy đổi.</p>
+      <div class="card tscroll tablecard"><table class="dtable"><thead><tr><th class="l">Nhân viên</th>${th("shifts", "Ca")}<th>N</th><th>Đ</th><th>LN</th><th>LĐ</th>${th("conv", "Quy đổi")}${th("projected", "Dự kiến cuối tháng")}
         ${P.pay ? th("pay", "Tạm tính") + th("projectedPay", "Dự kiến tiền") : ""}${th("issues", "Cần xem")}<th class="l">Mức</th></tr></thead>
         <tbody>${list.map(p => `<tr class="${p.level ? "lv-" + p.level : ""}"><td class="l"><b>${esc(p.name)}</b> <span class="hint mono">${esc(p.msnv)}</span></td><td>${p.shifts}</td>
           <td>${num(p.rd, 2)}</td><td>${num(p.rn, 2)}</td><td>${num(p.hd, 2)}</td><td>${num(p.hn, 2)}</td><td><b>${num(p.conv)}</b></td><td><b>${num(p.projected)}</b></td>
@@ -517,10 +518,10 @@
   async function renderPayroll(view) {
     const C = A.cycles;
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Bảng lương part-time</h1>
+      <div class="listhead atlh"><div><h1 class="page-title">Bảng lương part-time</h1>
         <p class="page-sub" style="margin:0">Tải file Excel cho C&B theo kỳ lương: chỉ gồm bảng công <b>đã chốt</b>. CCCD và thông tin ngân hàng lấy từ danh sách nhân viên trên Google, không lưu trên website.</p></div>
-        <button class="btn btn--ghost btn--sm" type="button" id="prRe">↻</button></div>
-      ${!C ? `<div class="skeleton"></div>` : `${!C.exportUrl ? `<div class="notice atn notice--warn" style="margin-bottom:10px">Chưa cấu hình Apps Script xuất Excel. Admin đặt ở <b>Lương & chấm công ▸ Cài đặt</b>.</div>` : ""}
+        <button class="btn btn--ghost btn--sm" type="button" id="prRe">↻ Làm mới</button></div>
+      ${!C ? `<div class="skeleton"></div>` : `${!C.exportUrl ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Chưa cấu hình Apps Script xuất Excel. Admin đặt ở <b>Lương & chấm công ▸ Cài đặt</b>.</div>` : ""}
       <div class="atperiods">${C.cycles.map(c => { const b = c.batches || {}, tot = Object.values(b).reduce((a, x) => a + x, 0);
         return `<div class="card atperiod"><div class="atperiod__head"><div><div class="atperiod__title">${esc(c.code)} <span class="tag">${esc(KIND[c.kind] || c.kind)}</span></div>
           <div class="hint">Tháng ${Number(c.month.slice(5))}/${c.month.slice(0, 4)}${c.half ? (c.half === 1 ? " · kỳ 01–15" : " · kỳ 16–cuối") : ""}${c.kind === "early" ? ` · ${c.people} người` : ""} · gửi C&B ${esc(dmyFull(c.cbDeadline))} · trả lương <b>${esc(dmyFull(c.payDate))}</b></div></div>
@@ -538,7 +539,7 @@
     if (!r.ok) { B.innerHTML = `<div class="notice atn notice--err">${esc(r.error)}</div>`; return; }
     const b = r.batches || {}, tot = Object.values(b).reduce((a, x) => a + x, 0), open = tot - (b.confirmed || 0);
     B.innerHTML = `<p class="hint">Kỳ <b>${esc(r.cycle.code)}</b> · trả lương ${esc(dmyFull(r.cycle.payDate))} · <b>${r.people}</b> người có giờ đã chốt.</p>
-      ${open ? `<div class="notice atn notice--warn" style="margin-bottom:10px">${open} bảng công chưa chốt sẽ <b>không</b> có trong file.</div>` : ""}
+      ${open ? `<div class="notice atn notice--warn" style="margin-bottom:14px">${open} bảng công chưa chốt sẽ <b>không</b> có trong file.</div>` : ""}
       <label class="field"><span class="field__label">Phiên bản giờ</span><select class="select" id="exV"><option value="within">Trong ca (chính thức)</option><option value="actual">Thực tế</option></select></label>
       <p class="hint">File gồm 2 sheet: theo người (MSNV, họ tên, SĐT, email, CCCD, ngân hàng, giờ theo loại, quy đổi, tạm tính) và theo cửa hàng. Ô thiếu thông tin được tô màu.</p>
       <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button><button class="btn btn--primary" type="button" id="exGo">⬇ Tải Excel</button></div>`;
@@ -565,9 +566,9 @@
     const D = A.admin;
     const SECS = [["settings", "Cài đặt"], ["rates", "Đơn giá"], ["mult", "Hệ số & ngày lễ"], ["cycles", "Lịch kỳ lương"], ["machines", "Máy chấm công"], ["malls", "Mall"]];
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Lương & chấm công</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
-        <button class="btn btn--ghost btn--sm" type="button" id="adRe">↻</button></div>
-      <div class="seg" style="margin-bottom:12px">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
+      <div class="listhead atlh"><div><h1 class="page-title">Lương & chấm công</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
+        <button class="btn btn--ghost btn--sm" type="button" id="adRe">↻ Làm mới</button></div>
+      <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
       <div id="adBody">${D ? "" : '<div class="skeleton"></div>'}</div>`;
     view.querySelector("#adRe").addEventListener("click", () => { A.admin = null; renderAdmin(view); });
     view.querySelectorAll("[data-sec]").forEach(x => x.addEventListener("click", () => { A.adminSec = x.dataset.sec; renderAdmin(view); }));
@@ -576,14 +577,14 @@
     ({ settings: adSettings, rates: adRates, mult: adMult, cycles: adCycles, machines: adMachines, malls: adMalls })[A.adminSec](el, D, reload);
   }
   function adSettings(el, D, reload) {
-    el.innerHTML = `<div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Cài đặt</th><th>Giá trị</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Cài đặt</th><th>Giá trị</th><th class="l"></th></tr></thead><tbody>
       ${Object.keys(SETTING).map(k => { const s = D.settings[k] || {}; return `<tr><td class="l">${esc(SETTING[k][0])}</td>
-        <td>${s.edit ? `<input class="input input--sm" type="number" min="0" step="any" data-set="${k}" value="${s.value == null ? "" : s.value}" style="max-width:130px;text-align:right">` : `<b>${s.value == null ? "–" : num(s.value, 2)}</b>`} <span class="hint">${esc(SETTING[k][1])}</span></td>
+        <td>${s.edit ? `<input class="input input--sm" type="number" min="0" step="any" data-set="${k}" value="${s.value == null ? "" : s.value}" style="max-width:130px;text-align:right">` : `<b>${s.value == null ? "–" : num(s.value, 2)}</b>`} <span class="hint atunit">${esc(SETTING[k][1])}</span></td>
         <td class="l">${s.edit ? `<button class="linkbtn" type="button" data-save="${k}">Lưu</button>` : '<span class="hint">chỉ xem</span>'}</td></tr>`; }).join("")}
       </tbody></table></div>
       ${role() === "admin" ? `<div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Apps Script xuất Excel bảng lương</h3></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="adUrl" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;min-width:260px"><button class="btn btn--primary btn--sm" type="button" id="adUrlSave">Lưu</button></div>
-        <p class="hint">Bản web app của <span class="mono">PayrollExport.gs</span>, chạy bằng tài khoản có quyền thêm file vào thư mục “C&B Export”.</p></div>` : ""}`;
+        <p class="hint" style="margin:10px 0 0">Bản web app của <span class="mono">PayrollExport.gs</span>, chạy bằng tài khoản có quyền thêm file vào thư mục “C&B Export”.</p></div>` : ""}`;
     el.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async ev => {
       const k = b.dataset.save, v = el.querySelector(`[data-set="${k}"]`).value;
       U().busy(ev.currentTarget, true); const r = await U().api("att_setting", { key: k, value: Number(v) }); U().busy(ev.currentTarget, false);
@@ -596,9 +597,9 @@
   }
   function adRates(el, D, reload) {
     if (!D.rates) { el.innerHTML = `<div class="notice atn notice--info">Đơn giá chỉ hiển thị cho HRBP, Manager, C&B Lead và Admin.</div>`; return; }
-    el.innerHTML = `<div class="listhead"><p class="hint" style="margin:0">Dòng chỉ định vị trí ưu tiên hơn dòng “mọi vị trí”; dòng chỉ định khu vực ưu tiên hơn “mọi khu vực”; sau đó là ngày hiệu lực mới nhất. Đơn giá theo <b>ngày làm việc</b> của từng giờ.</p>
-      ${D.edit.rates ? `<button class="btn btn--primary btn--sm" type="button" id="rtAdd">+ Thêm đơn giá</button>` : ""}</div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Vị trí</th><th class="l">Khu vực</th><th>Đơn giá / giờ</th><th class="l">Hiệu lực</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<p class="hint" style="margin:0 0 10px">Dòng chỉ định vị trí ưu tiên hơn dòng “mọi vị trí”; dòng chỉ định khu vực ưu tiên hơn “mọi khu vực”; sau đó là ngày hiệu lực mới nhất. Đơn giá theo <b>ngày làm việc</b> của từng giờ.</p>
+      ${D.edit.rates ? `<div class="toolbar"><button class="btn btn--primary btn--sm" type="button" id="rtAdd">+ Thêm đơn giá</button></div>` : ""}
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Vị trí</th><th class="l">Khu vực</th><th>Đơn giá / giờ</th><th class="l">Hiệu lực</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
       ${D.rates.map(r => `<tr><td class="l">${r.positions.length ? r.positions.map(p => esc(POS_LABEL(p))).join(", ") : "<i>Mọi vị trí (mặc định)</i>"}</td>
         <td class="l">${r.areas.length ? esc(r.areas.join(", ")) : "<i>Mọi khu vực</i>"}</td><td><b>${vnd(r.rate)}</b></td>
         <td class="l">${r.from ? esc(dmyFull(r.from)) : "…"} → ${r.to ? esc(dmyFull(r.to)) : "…"}</td><td class="l">${esc(r.note || "")}</td>
@@ -631,17 +632,17 @@
   }
   function adMult(el, D, reload) {
     const ed = D.edit;
-    el.innerHTML = `<div class="card section"><div class="section__head"><h3 class="section__title">Hệ số quy đổi</h3><span class="hint">Dùng cho giới hạn giờ quy đổi và tạm tính lương. Đêm lễ chưa đặt → tạm dùng hệ số ngày lễ.</span></div>
+    el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Dùng cho giới hạn giờ quy đổi và tạm tính lương. Đêm lễ chưa đặt → tạm dùng hệ số ngày lễ.</p>
       <div class="atmult">${Object.keys(BUCKET).map(k => `<label class="field" style="margin:0"><span class="field__label">${esc(BUCKET[k])}</span>
         <div style="display:flex;gap:6px"><input class="input" type="number" step="0.05" min="0" data-mult="${k}" value="${D.multipliers[k] == null ? "" : D.multipliers[k]}" placeholder="chưa đặt"${ed.multipliers ? "" : " disabled"}>
-        ${ed.multipliers ? `<button class="btn btn--ghost btn--sm" type="button" data-msave="${k}">Lưu</button>` : ""}</div></label>`).join("")}</div></div>
+        ${ed.multipliers ? `<button class="btn btn--ghost" type="button" data-msave="${k}">Lưu</button>` : ""}</div></label>`).join("")}</div></div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ cố định hằng năm</h3></div>
         <table class="dtable admintable"><tbody>${D.holidaysFixed.map(h => `<tr class="${h.active ? "" : "is-off"}"><td class="l mono">${esc(h.md.slice(3) + "/" + h.md.slice(0, 2))}</td><td class="l">${esc(h.name)}</td>
           <td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hfon="${h.md}" data-on="${h.active ? 0 : 1}" data-name="${esc(h.name)}">${h.active ? "Tắt" : "Bật"}</button> · <button class="linkbtn" type="button" data-hfdel="${h.md}">Xoá</button>` : ""}</td></tr>`).join("")}</tbody></table>
-        ${ed.holidays ? `<div class="atform"><input class="input input--sm" id="hfD" placeholder="DD/MM" style="max-width:90px"><input class="input input--sm" id="hfN" placeholder="Tên ngày lễ"><button class="btn btn--ghost btn--sm" type="button" id="hfAdd">+ Thêm</button></div>` : ""}</div>
+        ${ed.holidays ? `<div class="atform"><input class="input" id="hfD" placeholder="DD/MM" style="max-width:110px"><input class="input" id="hfN" placeholder="Tên ngày lễ"><button class="btn btn--ghost" type="button" id="hfAdd">+ Thêm</button></div>` : ""}</div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ theo năm (Tết, Giỗ Tổ, ngày nghỉ bù…)</h3></div>
         <table class="dtable admintable"><tbody>${D.holidaysDated.map(h => `<tr><td class="l">${esc(dmyFull(h.d))}</td><td class="l">${esc(h.name)}</td><td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hddel="${h.d}">Xoá</button>` : ""}</td></tr>`).join("") || `<tr><td class="l hint">Chưa có.</td></tr>`}</tbody></table>
-        ${ed.holidays ? `<div class="atform"><input class="input input--sm" type="date" id="hdD"><input class="input input--sm" id="hdN" placeholder="Tên (VD: Tết Nguyên Đán)"><button class="btn btn--ghost btn--sm" type="button" id="hdAdd">+ Thêm</button></div>` : ""}</div>`;
+        ${ed.holidays ? `<div class="atform"><input class="input" type="date" id="hdD"><input class="input" id="hdN" placeholder="Tên (VD: Tết Nguyên Đán)"><button class="btn btn--ghost" type="button" id="hdAdd">+ Thêm</button></div>` : ""}</div>`;
     const call = async (action, payload, btn, msg) => { U().busy(btn, true); const r = await U().api(action, payload); U().busy(btn, false); if (r.ok) { U().toast(msg); reload(); } else U().toast(r.error, true); };
     el.querySelectorAll("[data-msave]").forEach(b => b.addEventListener("click", ev => { const v = el.querySelector(`[data-mult="${b.dataset.msave}"]`).value;
       call("pay_mult", { bucket: b.dataset.msave, factor: v === "" ? null : Number(v) }, ev.currentTarget, "Đã lưu hệ số. Bảng công chưa chốt được tính lại."); }));
@@ -653,9 +654,9 @@
     const hd = el.querySelector("#hdAdd"); if (hd) hd.addEventListener("click", ev => call("pay_holiday", { payload: { kind: "dated", d: el.querySelector("#hdD").value, name: el.querySelector("#hdN").value.trim() } }, ev.currentTarget, "Đã thêm."));
   }
   function adCycles(el, D, reload) {
-    el.innerHTML = `<div class="listhead"><p class="hint" style="margin:0">Tháng thường tự tạo: cửa hàng xác nhận trước 14:00 ngày 7 tháng sau · HRBP gửi C&B ngày 8 · trả lương ngày 15 (lùi về thứ Sáu nếu rơi cuối tuần). Kỳ chia / trả sớm thêm tay.</p>
-      ${D.edit.cycles ? `<button class="btn btn--primary btn--sm" type="button" id="cyAdd">+ Thêm kỳ</button>` : ""}</div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Mã</th><th class="l">Loại</th><th class="l">Tháng / kỳ</th><th class="l">Cửa hàng xác nhận trước</th><th class="l">Gửi C&B</th><th class="l">Trả lương</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<p class="hint" style="margin:0 0 10px">Tháng thường tự tạo: cửa hàng xác nhận trước 14:00 ngày 7 tháng sau · HRBP gửi C&B ngày 8 · trả lương ngày 15 (lùi về thứ Sáu nếu rơi cuối tuần). Kỳ chia / trả sớm thêm tay.</p>
+      ${D.edit.cycles ? `<div class="toolbar"><button class="btn btn--primary btn--sm" type="button" id="cyAdd">+ Thêm kỳ</button></div>` : ""}
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Mã</th><th class="l">Loại</th><th class="l">Tháng / kỳ</th><th class="l">Cửa hàng xác nhận trước</th><th class="l">Gửi C&B</th><th class="l">Trả lương</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
       ${D.cycles.map(c => `<tr><td class="l"><b>${esc(c.code)}</b></td><td class="l">${esc(KIND[c.kind] || c.kind)}${c.msnv ? ` · ${c.msnv.length} người` : ""}</td>
         <td class="l">${Number(c.month.slice(5))}/${c.month.slice(0, 4)}${c.half ? (c.half === 1 ? " · 01–15" : " · 16–cuối") : ""}</td><td class="l">${esc(dtLabel(c.storeDeadline))}</td>
         <td class="l">${esc(dmyFull(c.cbDeadline))}</td><td class="l"><b>${esc(dmyFull(c.payDate))}</b></td><td class="l">${esc(c.note || "")}</td>
@@ -692,8 +693,8 @@
   function adMachines(el, D, reload) {
     if (!D.machines) { el.innerHTML = `<div class="notice atn notice--info">Danh sách máy chỉ hiển thị cho Admin, TA Lead và Manager.</div>`; return; }
     const un = D.machines.filter(m => !m.store && !m.mall && !m.event).length;
-    el.innerHTML = `<div class="listhead"><p class="hint" style="margin:0">Máy mới được nhận tự động theo tên “[Thành phố] [Nhãn] [Cửa hàng]”. ${un ? `<b style="color:var(--err)">${un} máy chưa rõ</b> — gán cửa hàng / mall / Sale Project rồi bấm “Tính lại” ở kỳ chấm công.` : "Tất cả máy đã được gán."}</p></div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Tên máy</th><th class="l">Thuộc</th><th class="l">Cách gán</th><th class="l">Lần cuối</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<div><p class="hint" style="margin:0 0 10px">Máy mới được nhận tự động theo tên “[Thành phố] [Nhãn] [Cửa hàng]”. ${un ? `<b style="color:var(--err)">${un} máy chưa rõ</b> — gán cửa hàng / mall / Sale Project rồi bấm “Tính lại” ở kỳ chấm công.` : "Tất cả máy đã được gán."}</p></div>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Tên máy</th><th class="l">Thuộc</th><th class="l">Cách gán</th><th class="l">Lần cuối</th><th class="l"></th></tr></thead><tbody>
       ${D.machines.map(m => `<tr><td class="l"><b>${esc(m.name)}</b></td><td class="l">${m.store ? "🏬 " + esc(m.store) : m.mall ? "🏢 Mall " + esc(m.mall) : m.event ? "🎪 " + esc(m.event) : '<span class="tag tag--err">Chưa rõ</span>'}</td>
         <td class="l">${m.auto ? '<span class="hint">tự động</span>' : "đặt tay"}</td><td class="l">${esc(tsLocal(m.lastSeen))}</td>
         <td class="l">${D.edit.machines ? `<button class="linkbtn" type="button" data-mc="${m.id}">Gán…</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
@@ -715,10 +716,66 @@
     }));
   }
   function adMalls(el, D) {
-    el.innerHTML = `<div class="notice atn notice--info" style="margin-bottom:10px">Mall lấy từ cột <b>LOCATION NAME</b> của Master ▸ Store Info (đồng bộ mỗi giờ). Sửa ở file nguồn; sửa ở đây sẽ bị ghi đè.</div>
-      <div class="card tscroll"><table class="dtable admintable"><thead><tr><th class="l">Mall</th><th>Cửa hàng</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<div class="notice atn notice--info" style="margin-bottom:14px">Mall lấy từ cột <b>LOCATION NAME</b> của Master ▸ Store Info (đồng bộ mỗi giờ). Sửa ở file nguồn; sửa ở đây sẽ bị ghi đè.</div>
+      <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">Mall</th><th>Cửa hàng</th><th class="l"></th></tr></thead><tbody>
       ${D.malls.map(m => `<tr><td class="l"><b>${esc(m.mall || "(trống)")}</b></td><td>${m.stores.length}</td><td class="l hint" style="white-space:normal">${esc(m.stores.join(" · "))}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
-  window.PTR_ATT = { render, openBatch };
+  // ---------------------------------------------------------------- DASHBOARD block (HR roles): timesheet status of the latest period, by role
+  const DASH = { at: 0, data: null, loading: false };
+  async function loadDash() {
+    DASH.loading = true;
+    const P = await U().api("att_periods");
+    let out = { ok: P.ok, error: P.error };
+    if (P.ok && P.periods.length) {
+      const p = P.periods.find(x => Object.keys(x.batches || {}).length) || P.periods[0];
+      const [B, H] = await Promise.all([U().api("att_batches", { month: p.month, half: p.half }),
+        can("admin", "manager", "hrbp", "ta_lead") ? U().api("att_people", { month: p.month }) : Promise.resolve(null)]);
+      const bs = B.ok ? B.batches : [];
+      const n = st => bs.filter(b => st.includes(b.status)).length;
+      out = { ok: true, p, total: bs.length, draft: n(["draft", "returned"]), returned: n(["returned"]), withStore: n(["with_store"]), overdue: bs.filter(b => b.overdue).length,
+        storeDone: n(["store_done"]), submitted: n(["submitted"]), confirmed: n(["confirmed"]),
+        mineDraft: bs.filter(b => b.canEdit && ["draft", "returned"].includes(b.status)).length,
+        b2b: bs.reduce((a, b) => a + (b.b2bPending || 0), 0), issues: bs.reduce((a, b) => a + (b.issues || 0), 0), disputed: bs.reduce((a, b) => a + (b.disputed || 0), 0),
+        red: H && H.ok ? H.people.filter(x => x.level === "red").length : null, amber: H && H.ok ? H.people.filter(x => x.level === "amber").length : null };
+    } else if (P.ok) out = { ok: true, p: null };
+    DASH.data = out; DASH.at = Date.now(); DASH.loading = false;
+  }
+  function dashCard(el, force) {
+    if (!el) return;
+    const fresh = DASH.data && Date.now() - DASH.at < 60000 && !force;
+    if (!fresh && !DASH.loading) loadDash().then(() => { const n = document.getElementById(el.id); if (n) dashCard(n); });
+    const D = DASH.data;
+    const head = p => `<div class="section__head"><h2 class="section__title">Chấm công${p ? ` <span class="en">· kỳ ${esc(p.label)}</span>` : ""}</h2>
+      <button class="linkbtn" type="button" data-attgo="">Mở chấm công →</button></div>`;
+    if (!D) { el.innerHTML = `<div class="card section atdash">${head(null)}<div class="kpis">${"<div class='skeleton' style='height:84px'></div>".repeat(4)}</div></div>`; return; }
+    if (!D.ok) { el.innerHTML = ""; return; }
+    if (!D.p) { el.innerHTML = `<div class="card section atdash">${head(null)}<p class="hint" style="margin:0">Chưa có dữ liệu máy chấm công.</p></div>`; bindDash(el); return; }
+    const c = D.p.cycle || {}, tiles = [];
+    const tile = (label, val, sub, go, cls) => tiles.push(`<button type="button" class="kpi atkpi${cls ? " " + cls : ""}" data-attgo="${go}"><div class="kpi__label">${label}</div><div class="kpi__value">${val}</div><div class="kpi__sub">${sub}</div></button>`);
+    const isTA = can("ta", "ta_lead"), isHRBP = can("hrbp"), all = can("admin", "manager");
+    if (isTA || all) {
+      tile("Cần TA soát", isTA && role() === "ta" ? D.mineDraft : D.draft, `${D.returned ? `<b>${D.returned}</b> bị HRBP trả lại · ` : ""}${D.issues} dòng cần xem`, "draft", isTA && D.draft ? "kpi--main" : "");
+      tile("Liền ca chờ xác nhận", D.b2b, D.b2b ? "phải xác nhận / tách trước khi gửi" : "không có", "draft", D.b2b ? "atkpi--warn" : "");
+    }
+    tile("Chờ cửa hàng", D.withStore, D.overdue ? `<b>${D.overdue}</b> quá 2 ngày → TA hoàn tất được` : `${D.disputed} dòng cửa hàng không đồng ý`, D.overdue ? "overdue" : "with_store", D.overdue ? "atkpi--warn" : "");
+    tile("Chờ HRBP xác nhận", D.submitted + D.storeDone, `${D.submitted} đã gửi · ${D.storeDone} chờ TA hoàn tất`, "submitted", isHRBP && D.submitted ? "kpi--main" : "");
+    if (isHRBP || all) tile("Đã chốt", `${D.confirmed}/${D.total}`, c.cbDeadline ? `gửi C&B trước <b>${esc(dmyFull(c.cbDeadline))}</b> · trả lương ${esc(dmyFull(c.payDate))}` : "bảng công", "confirmed");
+    if (D.red != null) tile("Giờ quy đổi tháng", `<span style="color:var(--err)">${D.red}</span> / <span style="color:var(--warn)">${D.amber}</span>`, "người vượt / sắp chạm giới hạn", "people", D.red ? "atkpi--warn" : "");
+    el.innerHTML = `<div class="card section atdash">${head(D.p)}
+      ${c.storeDeadline ? `<p class="hint" style="margin:-6px 0 12px">Cửa hàng xác nhận trước <b>${esc(dtLabel(c.storeDeadline))}</b> · kỳ lương ${esc(c.code || "")}</p>` : ""}
+      <div class="kpis atdash__kpis">${tiles.join("")}</div></div>`;
+    bindDash(el);
+  }
+  function bindDash(el) {
+    el.querySelectorAll("[data-attgo]").forEach(b => b.addEventListener("click", () => {
+      const go = b.dataset.attgo, D = DASH.data;
+      if (go === "people") { U().go("people"); return; }
+      A.filter.status = ["draft", "confirmed", "with_store", "submitted", "overdue"].includes(go) ? go : ""; A.filter.issues = false; A.filter.q = "";
+      if (D && D.p) { A.period = { month: D.p.month, half: D.p.half }; A.batches = null; A.route = "batches"; } else A.route = "periods";
+      U().go("att");
+    }));
+  }
+
+  window.PTR_ATT = { render, openBatch, dashCard };
 })();
