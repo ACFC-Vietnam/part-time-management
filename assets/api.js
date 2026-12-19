@@ -13,7 +13,7 @@
     const lib = window.PTR_SUPABASE_MOCK || (window.supabase && window.supabase.createClient);
     if (!lib) throw new Error("Không tải được thư viện kết nối. Kiểm tra mạng và tải lại trang.");
     sb = window.PTR_SUPABASE_MOCK ? window.PTR_SUPABASE_MOCK : window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: "ptr2.auth" }
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: (CFG.STORAGE_PREFIX || "") + "ptr2.auth" }
     });
     return sb;
   }
