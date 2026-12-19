@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta name="robots" content="noindex, nofollow">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#89182C">
+  <title>[TEST] ACFC · Part-time Request</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/acfc-logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=14">
+</head>
+<body>
+  <div style="position:relative;z-index:999;background:#B45309;color:#fff;text-align:center;font:600 12.5px/1.4 system-ui,sans-serif;padding:6px 10px">BẢN THỬ NGHIỆM (TEST) · dữ liệu giả · không dùng cho công việc thật — <a href="../" style="color:#fff;text-decoration:underline">mở bản chính thức</a></div>
+  <header class="topbar">
+    <div class="topbar__in">
+      <a class="brand" href="./" aria-label="ACFC Part-time Request">
+        <img src="assets/acfc-logo.svg" alt="ACFC" class="brand__logo">
+        <span class="brand__divider" aria-hidden="true"></span>
+        <span class="brand__app">Part-time<br>Request</span>
+      </a>
+      <div class="topbar__store" id="storeChip" hidden>
+        <div class="storechip">
+          <span class="storechip__brand" id="chipBrand"></span>
+          <span class="storechip__name" id="chipStore"></span>
+        </div>
+        <button class="bell" id="bellBtn" type="button" aria-label="Thông báo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="bell__n" id="bellN" hidden></span></button>
+        <div class="menuwrap">
+          <button class="btn btn--ghost btn--sm" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="menuBtn__txt">Tài khoản</span> ▾</button>
+          <div class="menu" id="menu" hidden>
+            <button type="button" id="pwBtn">Đổi mật khẩu / PIN</button>
+            <button type="button" id="logoutBtn">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="demo-banner" id="demoBanner" hidden></div>
+
+  <main id="app" class="app" aria-live="polite">
+    <div class="boot"><span class="spinner"></span></div>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="modal" id="modal" hidden>
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js?v=s1"></script>
+  <script src="assets/api.js?v=14"></script>
+  <script src="assets/att.js?v=14"></script>
+  <script src="assets/app.js?v=14"></script>
+</body>
+</html>
