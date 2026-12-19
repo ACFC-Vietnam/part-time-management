@@ -129,9 +129,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await page.locator(".userow").count()) === 0, "TA does not see month usage");
   await page.click(`[data-ta-open="${code1}"]`); await page.waitForSelector("#candList");
   await page.fill("#candQ", "ANH");
-  ok(/còn 94h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
+  ok(/còn 90h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
   await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
-  ok(/tối đa 94 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
+  ok(/tối đa 90 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
   await page.click(`#taCal [data-day="${D(1)}"]`); await page.click(`#taCal [data-day="${D(6)}"]`);
   await page.click("#taSave"); await page.waitForSelector(".notice--ok"); ok((await page.locator("#modalBody").innerText()).includes("đã xếp 2 ngày"), "TA saved 2 days"); await snap("ta-saved");
   await page.click("#modalBody [data-close]");

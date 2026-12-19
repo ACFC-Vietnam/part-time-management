@@ -547,3 +547,52 @@ body.has-selbar #view { padding-bottom: 90px; }
 .spcard__meta { font-size: 13px; color: var(--muted); }
 .spcard__loc { font-size: 13px; }
 .badge--warn { background: #FFF1DC; color: #8A5300; }
+
+/* ---------------------------------------------------------------- Phase 2: chấm công / lương (assets/att.js) */
+.atperiods { display: grid; gap: 10px; }
+.atperiod { padding: 14px 16px; display: grid; gap: 8px; }
+.atperiod__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.atperiod__title { font-weight: 700; font-size: 16px; }
+.atperiod__foot { font-size: 13px; color: var(--muted); }
+.atstat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; }
+.atcols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 640px) { .atcols { grid-template-columns: 1fr 1fr; } }
+.atrow { cursor: pointer; }
+.atactions { display: flex; gap: 8px; flex-wrap: wrap; }
+.atlines td { vertical-align: top; }
+.atlines tr.is-issue td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.atnotes { white-space: normal !important; min-width: 220px; max-width: 360px; line-height: 1.7; }
+.atnotes .hint { font-size: 12px; }
+.atag--err { background: var(--err-50); color: var(--err); }
+.atag--warn { background: var(--warn-50); color: var(--warn); }
+.atag--info { background: #EEF3FA; color: #23466F; }
+.atag--muted { background: #EFEBE8; color: var(--muted); }
+.atadj { color: #23466F; font-weight: 600; font-family: var(--mono); font-size: .92em; }
+.atmiss { color: var(--err); font-weight: 700; }
+.atlines sup { color: var(--muted); font-size: 10px; margin-left: 1px; }
+.atwarn { margin: 6px 0 0; padding-left: 18px; }
+.atchecks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 200px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.atmult { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .atmult { grid-template-columns: 1fr; } }
+.atform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.dtable tr.lv-red td { background: var(--err-50); }
+.dtable tr.lv-amber td { background: var(--warn-50); }
+.notice.atn { display: block; }
+@media (max-width: 720px) {
+  .atactions { width: 100%; }
+  .atactions .btn { flex: 1; }
+  .card.tscroll:has(.atlines) { overflow: visible; padding: 0; }
+  .atlines thead { display: none; }
+  .atlines, .atlines tbody { display: block; width: 100%; }
+  .atlines tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .atlines td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; min-width: 0; max-width: none; }
+  .atlines td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); margin-bottom: 1px; }
+  .atlines td.c-date { grid-column: 1; font-weight: 600; }
+  .atlines td.c-name { grid-column: 2 / -1; }
+  .atlines td.c-full { grid-column: 1 / -1; }
+  .atlines td.c-full:empty { display: none; }
+  .atlines td.atnotes:empty { display: none; }
+  .atlines tr.is-issue td:first-child { box-shadow: none; }
+  .atlines tr.is-issue { box-shadow: inset 3px 0 0 var(--err); }
+  .atlines .c-act .input { width: 100%; }
+}

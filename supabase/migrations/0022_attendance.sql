@@ -197,6 +197,7 @@ declare
   gap_min numeric := private.num_setting('att_b2b_gap_min', 30);
   pair_min numeric := private.num_setting('att_min_pair_min', 30);
   guard_days numeric := private.num_setting('att_reg_guard_days', 14);
+  over_min numeric := private.num_setting('att_over_end_min', 30);
   r record; n_lines int := 0; n_extra int := 0; n_issue int := 0; n_locked int := 0;
 begin
   select * into pb from private.period_bounds(m, h);
@@ -302,7 +303,7 @@ begin
       case when reg then 'registration' end,
       case when cardinality(outside) > 0 then 'outside_scans' end,
       case when cardinality(extras) > 0 then 'extra_scans' end,
-      case when scan_out is not null and scan_out > e_at then 'over_end' end,
+      case when scan_out is not null and scan_out >= e_at + make_interval(mins => over_min::int) then 'over_end' end,
       case when scan_in is not null and in_src = 'scan' and scan_in > s_at then 'late_in' end,
       case when scan_out is not null and out_src = 'scan' and scan_out < e_at then 'early_out' end,
       case when exists (select 1 from unnest(coalesce(mids, '{}')) mid, public.tickets t

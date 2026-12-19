@@ -289,7 +289,7 @@
   const isSP = () => state.draft && state.draft.type === "sale_project";
   const scopeOf = () => isSP() ? "sale_project" : isAudit() ? "audit" : isDept() ? "marketing" : "store";
   const reasonsFor = scope => (state.meta.reasons || []).filter(r => r.scope === "all" || r.scope === (scope || scopeOf()));
-  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
+  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", cb_lead: "C&B Lead", cb: "C&B", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
   const hasRole = (...r) => r.indexOf(sess().role) >= 0;
   const STATE_LABEL = { pending: "Chờ HRBP duyệt", approved: "Đã duyệt", rejected: "Từ chối", cancelled: "Đã hủy", expired: "Hết hạn" };
   const TYPE_LABEL = { store: "Cửa hàng", audit: "Audit", marketing: "Marketing", sale_project: "Sale Project" };
@@ -461,16 +461,18 @@
     if (!state.draft) state.draft = newDraft();
     const upcoming = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : null;
     const unread = state.counts ? state.counts.unread : 0;
-    if (["new", "list", "inbox"].indexOf(state.tab) < 0) state.tab = "new";
+    if (["new", "list", "inbox", "att"].indexOf(state.tab) < 0) state.tab = "new";
     app.innerHTML = `
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-tab="new" aria-selected="${state.tab === "new"}">Tạo yêu cầu</button>
         <button class="tab" role="tab" data-tab="list" aria-selected="${state.tab === "list"}">Yêu cầu đã gửi ${upcoming ? `<span class="tab__count">${upcoming}</span>` : ""}</button>
+        <button class="tab" role="tab" data-tab="att" aria-selected="${state.tab === "att"}">Bảng công</button>
         <button class="tab" role="tab" data-tab="inbox" aria-selected="${state.tab === "inbox"}">Việc cần làm ${unread ? `<span class="tab__count tab__count--hot">${unread}</span>` : ""}</button>
       </div>
       <div id="view"></div>`;
     app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderMain(); }));
-    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view")); else renderList();
+    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view"));
+    else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
   }
 
   // ---------------------------------------------------------------- NEW REQUEST
@@ -1083,6 +1085,12 @@
   // ---------------------------------------------------------------- HR zone (Admin · Manager · HRBP · TA Lead · TA)
   function hrTabs() {
     const r = sess().role, t = [];
+    if (hasRole("cb_lead", "cb")) {                                   // Phase 2: C&B only works on timesheets + payroll
+      t.push(["att", "Chấm công"], ["people", "Tổng hợp giờ"], ["payroll", "Bảng lương"]);
+      if (hasRole("cb_lead")) t.push(["attadmin", "Lương & chấm công"]);
+      t.push(["inbox", "Việc cần làm"]);
+      return t;
+    }
     if (hasRole("hrbp", "manager", "admin")) t.push(["approve", "Duyệt yêu cầu"]);
     if (hasRole("ta", "ta_lead", "manager", "admin")) t.push(["shifts", "Ca cần xếp"]);
     t.push(["requests", "Tất cả yêu cầu"]);
@@ -1090,6 +1098,11 @@
     t.push(["dash", "Dashboard"], ["inbox", "Việc cần làm"]);
     if (hasRole("hrbp", "admin")) t.push(["backdate", "Nhập bù"]);
     if (hasRole("hrbp", "manager", "admin")) t.push(["sp", "Sale Project"]);
+    // Phase 2 (chấm công)
+    t.push(["att", "Chấm công"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["people", "Tổng hợp giờ"]);
+    if (hasRole("admin", "manager", "hrbp")) t.push(["payroll", "Bảng lương"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["attadmin", "Lương & chấm công"]);
     if (r === "admin") t.push(["admin", "Admin"]);
     return t;
   }
@@ -1117,6 +1130,7 @@
     else if (k === "backdate") renderBackdate(view);
     else if (k === "admin") renderAdmin(view);
     else if (k === "sp") renderSPPage(view);
+    else if (["att", "people", "payroll", "attadmin"].indexOf(k) >= 0) window.PTR_ATT.render(k, view);
     else if (!state.ta.shifts && !state.ta.loading) loadTA(); else drawTA();
   }
 
@@ -1237,7 +1251,7 @@
       if (prev.unread < c.unread) state.inbox = null;
     }
   }
-  const ACT_ICON = { submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
+  const ACT_ICON = { att_uploaded: "⏱", att_sent: "📋", att_verified: "🏬", att_submitted: "📤", att_decided: "✅", att_reopened: "↺", att_late: "✎", submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
   async function renderInbox(view) {
     const todo = isRequester() ? "" : (state.counts ? [
       state.counts.pending && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-go="approve"><b>${state.counts.pending}</b> yêu cầu chờ duyệt${state.counts.pendingUrgent ? ` · <span class="urgtag">${state.counts.pendingUrgent} gấp</span>` : ""}</button>` : "",
@@ -1259,6 +1273,7 @@
     view.querySelectorAll("[data-ib]").forEach(b => b.addEventListener("click", async () => {
       const it = I.items.find(x => String(x.id) === b.dataset.ib); if (!it) return;
       if (!it.read) { api("inbox_read", { ids: [it.id] }).then(pollCounts); it.read = true; b.classList.remove("is-unread"); }
+      if (it.batch) { window.PTR_ATT.openBatch(it.batch); return; }
       if (it.action === "reset_request" && hasRole("admin")) { state.taTab = "admin"; state.admin = Object.assign(state.admin || { roleF: "", data: null }, { sec: "users" }); renderHR(); return; }
       if (!it.ticket) return;
       if (isRequester()) { if (!state.list) await loadList(); const r = state.list && state.list.requests.find(x => x.id === it.ticket); if (r) openDetail(state.list, r.row); }
@@ -1302,7 +1317,7 @@
     const [a, b] = await Promise.all([api("ta_shifts"), T.cands ? Promise.resolve({ ok: true, candidates: T.cands, hours: T.hours, maxHoursMonth: T.maxH }) : api("ta_candidates")]);
     T.loading = false;
     if (a.ok) { T.shifts = a.shifts; T.today = a.today; T.from = a.from; } else if (!a.relogin) toast(a.error, true);
-    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 94); } else if (!b.relogin) toast(b.error, true);
+    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 90); } else if (!b.relogin) toast(b.error, true);
     if (state.session && !silent) drawTA();
   }
 
@@ -1396,13 +1411,13 @@
     if (b) return `Trùng ca ${b.start}–${b.end} ${dm(b.date)} tại ${b.store}`;
     const c = chosen.find(o => o.key !== slot.key && overlaps(o, slot));
     if (c) return `Trùng với ca đã chọn ${c.start}–${c.end} ${dm(c.date)} tại ${c.store}`;
-    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 94;
+    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 90;
     const used = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.key !== slot.key && o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0);
     if (used + slot.hrs > cap + 1e-9) return `Vượt ${fmtN(cap, 1)} giờ ${monLabel(mo)} (còn ${fmtN(Math.max(0, cap - used), 1)} giờ, ca này ${fmtN(slot.hrs, 1)} giờ)`;
     return "";
   }
   function hoursBarsHTML(info, chosen, months) {
-    const cap = Number(info.maxHoursMonth) || 94;
+    const cap = Number(info.maxHoursMonth) || 90;
     return `<div class="hoursrow">${months.map(mo => { const p = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0), left = Math.max(0, cap - p);
       return `<div class="hourscell${left < 4 ? " is-low" : ""}"><div class="hourscell__top"><b>${monLabel(mo)}</b><span>${fmtN(p, 1)}/${fmtN(cap, 1)}h · còn <b>${fmtN(left, 1)}h</b></span></div>
         <div class="progress"><div class="progress__ok" style="width:${Math.min(100, p / cap * 100)}%"></div></div></div>`; }).join("")}</div>`;
@@ -1415,7 +1430,7 @@
   }
   // candidates, best first: hours left in the months that matter, then same city
   function candListHTML2(q, months, hrs, city) {
-    const T = state.ta, t = normTxt(q), cap = T.maxH || 94;
+    const T = state.ta, t = normTxt(q), cap = T.maxH || 90;
     if (!T.cands) return `<div class="hint" style="padding:12px">Đang tải danh sách part-timer…</div>`;
     const rows = T.cands.filter(c => !t || normTxt([c.name, c.phone, c.msnv].join(" ")).indexOf(t) >= 0 || (c.phone || "").indexOf(q.replace(/\D/g, "") || "~") >= 0)
       .map(c => { const left = months.map(mo => ({ mo, left: Math.max(0, cap - Number(((T.hours || {})[c.msnv] || {})[mo] || 0)) }));
@@ -1467,7 +1482,7 @@
     const draw = () => {
       const picked = slots.filter(s => on.has(s.key)), months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort();
       const body = openModal(`<h2 class="modal__title" id="modalTitle">Xếp ${esc(info.name)}</h2>
-        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ/tháng, tính mọi cửa hàng</div>
+        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (đêm, lễ nhân hệ số), tính mọi cửa hàng</div>
         ${hoursBarsHTML(info, picked, months)}
         ${result ? assignResultHTML(result) : ""}
         <h3 class="subhead">Ca sẽ xếp <span class="hint">(${picked.length}/${slots.length})</span></h3>
@@ -1518,7 +1533,7 @@
       const mine = info.busy.filter(b => b.date >= T.today);
       body = `<div class="personcard"><div><div class="personrow__name">${esc(info.name)}</div><div class="hint">MSNV ${esc(info.msnv)}${info.active ? "" : ' · <span class="reqmark">không còn trong danh sách đã xác nhận</span>'}</div></div>
           <button type="button" class="btn btn--ghost btn--sm" id="pmChange">Đổi người</button></div>
-        <div class="hint" style="margin:10px 0 4px"><b>Giờ đã xếp / tháng</b> (tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ, tính mọi cửa hàng)</div>
+        <div class="hint" style="margin:10px 0 4px"><b>Giờ đã xếp / tháng</b> (tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ, tính mọi cửa hàng)</div>
         ${hoursBarsHTML(info, picked, [...new Set(months.concat(picked.map(s => s.date.slice(0, 7))))].sort())}
         <details class="peoplebox"><summary class="subhead">Ca đang làm <span class="hint">(${mine.length} từ hôm nay)</span></summary>
           ${mine.length ? `<div class="datelist">${mine.map(b => `<span class="datepill" title="${esc(b.store)}">${dowDm(b.date)} ${b.start}–${b.end}</span>`).join("")}</div>` : `<p class="hint">Chưa có ca nào.</p>`}</details>
@@ -1591,7 +1606,7 @@
     let person = pickMsnv ? (T.cands || []).find(c => c.msnv === pickMsnv) || (people[pickMsnv] ? { msnv: pickMsnv, name: people[pickMsnv].name, notInDb: true } : null) : null;
     let q = "", model = null, res = lastResult || null, saving = false;
     // ---- monthly hours cap (Admin ▸ Cài đặt ▸ max_hours_month), counted over every ticket the person works on
-    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 94;
+    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 90;
     const hs = hoursSplit(x.start + "-" + x.end), hrs = Math.round((hs.day + hs.night) * 10) / 10;
     const mLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
     const usedOf = (msnv, mo) => Number(((T.hours || {})[msnv] || {})[mo] || 0);
@@ -2381,7 +2396,7 @@
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
-    max_hours_month: "Số giờ tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 94)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
+    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ nhân hệ số)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Liên hệ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"
@@ -2415,6 +2430,10 @@
       if (res.ok) { toast(res.message || "Đã đồng bộ."); reload(); } else toast(res.error, true);
     }));
   }
+
+  // ---------------------------------------------------------------- toolkit for assets/att.js (Phase 2)
+  window.PTR_UI = { api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
+    go: tab => { if (isRequester()) { state.tab = tab; renderMain(); } else { state.taTab = tab; renderHR(); } } };
 
   // ---------------------------------------------------------------- boot
   document.getElementById("logoutBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; logout(false); });

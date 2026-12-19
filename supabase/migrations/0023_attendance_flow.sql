@@ -564,7 +564,7 @@ create or replace function private.att_editors(k text) returns text[]
 language sql immutable set search_path = '' as $$
   select case
     when k = 'max_hours_month' then array['admin','manager','hrbp','cb_lead']
-    when k in ('att_reach_before_min','att_reach_after_min','att_b2b_gap_min','att_reg_guard_days','att_merge_min','att_min_pair_min','att_store_days')
+    when k in ('att_reach_before_min','att_reach_after_min','att_b2b_gap_min','att_reg_guard_days','att_merge_min','att_min_pair_min','att_store_days','att_over_end_min')
       then array['admin','manager','ta_lead']
     when k in ('pay_threshold','rates','multipliers','cycles') then array['admin','manager','cb_lead']
     when k = 'holidays' then array['admin','manager','cb_lead','hrbp','ta_lead']
@@ -582,7 +582,7 @@ end $$;
 create or replace function public.pt_att_admin() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me public.profiles := private.me(); keys text[] := array['max_hours_month','att_reach_before_min','att_reach_after_min','att_b2b_gap_min',
-  'att_reg_guard_days','att_merge_min','att_min_pair_min','att_store_days','pay_threshold'];
+  'att_reg_guard_days','att_merge_min','att_min_pair_min','att_store_days','att_over_end_min','pay_threshold'];
 begin
   if me.role::text not in ('admin','manager','hrbp','cb_lead','ta_lead') then perform private.fail('Không có quyền.'); end if;
   return jsonb_build_object('ok', true, 'role', me.role,
@@ -618,7 +618,7 @@ language plpgsql security definer set search_path = '' as $$
 declare me public.profiles := private.att_require(k);
 begin
   if k not in ('max_hours_month','att_reach_before_min','att_reach_after_min','att_b2b_gap_min','att_reg_guard_days','att_merge_min',
-               'att_min_pair_min','att_store_days','pay_threshold') then perform private.fail('Mục cài đặt không hợp lệ.'); end if;
+               'att_min_pair_min','att_store_days','att_over_end_min','pay_threshold') then perform private.fail('Mục cài đặt không hợp lệ.'); end if;
   if v is null or v < 0 or (k = 'max_hours_month' and (v <= 0 or v > 744)) or (k like 'att_%' and v > 1440) then perform private.fail('Giá trị không hợp lệ.'); end if;
   insert into public.settings (key, value) values (k, to_jsonb(v)) on conflict (key) do update set value = excluded.value;
   return jsonb_build_object('ok', true);

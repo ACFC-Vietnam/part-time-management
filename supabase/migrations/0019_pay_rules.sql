@@ -9,6 +9,7 @@ insert into public.settings (key, value) values
   ('att_reg_guard_days',   '14'),    -- registration day = first scan within N days after TA verification
   ('att_merge_min',        '3'),     -- scans this close are one scan
   ('att_min_pair_min',     '30'),    -- an In/Out pair shorter than this is treated as one scan
+  ('att_over_end_min',     '30'),    -- scanning out this long after the shift end is flagged "Ra sau giờ ca"
   ('att_store_days',       '2'),     -- days the store has after TA sends
   ('pay_threshold',        '0')      -- monthly pay threshold (VND); 0 = not set yet (C&B decides)
 on conflict (key) do nothing;

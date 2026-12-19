@@ -142,7 +142,45 @@
     admin_reason: b => rpc("pt_admin_reason_save", { p: b.payload }),
     admin_setting: b => rpc("pt_admin_setting_save", { k: b.key, v: b.value }),
     admin_user: b => edge("admin-users", b.payload),
-    force_sync: forceSync
+    force_sync: forceSync,
+    // ---- Phase 2: timesheet (chấm công) + payroll
+    att_periods: () => rpc("pt_att_periods"),
+    att_batches: b => rpc("pt_att_batches", { month: b.month, half: b.half }),
+    att_batch: b => rpc("pt_att_batch", { batch: b.id }),
+    att_line: b => rpc("pt_att_line_save", { p: b.payload }),
+    att_send: b => rpc("pt_att_send", { batch: b.id }),
+    att_verify: b => rpc("pt_att_verify", { batch: b.id, disputes: b.disputes || [] }),
+    att_late: b => rpc("pt_att_late", { line: b.line, agree: !!b.agree, note: b.note || "" }),
+    att_submit: b => rpc("pt_att_submit", { batch: b.id }),
+    att_preview: b => rpc("pt_att_preview", { batch: b.id }),
+    att_decide: b => rpc("pt_att_decide", { batch: b.id, p: b.payload }),
+    att_reopen: b => rpc("pt_att_reopen", { batch: b.id, reason: b.reason || "" }),
+    att_people: b => rpc("pt_att_people", { month: b.month }),
+    att_admin: () => rpc("pt_att_admin"),
+    att_setting: b => rpc("pt_att_setting_save", { k: b.key, v: b.value }),
+    att_machine: b => rpc("pt_att_machine_save", { machine: b.id, p: b.payload }),
+    att_rebuild: b => rpc("pt_att_rebuild", { month: b.month, half: b.half }),
+    att_upload_begin: b => rpc("pt_att_upload_begin", { p: b.payload }),
+    att_upload_rows: b => rpc("pt_att_upload_rows", { upload: b.id, rows: b.rows }),
+    att_upload_finish: b => rpc("pt_att_upload_finish", { upload: b.id }),
+    pay_rate: b => rpc("pt_pay_rate_save", { p: b.payload }),
+    pay_rate_delete: b => rpc("pt_pay_rate_delete", { rid: b.id }),
+    pay_mult: b => rpc("pt_pay_mult_save", { bucket: b.bucket, factor: b.factor }),
+    pay_holiday: b => rpc("pt_holiday_save", { p: b.payload }),
+    pay_cycle: b => rpc("pt_pay_cycle_save", { p: b.payload }),
+    pay_cycles: () => rpc("pt_pay_cycles"),
+    export_check: b => rpc("pt_att_export_check", { cycle: b.id }),
+    export_url_save: b => rpc("pt_att_export_url_save", { url: b.url || "" }),
+    // the payroll Excel is built by an Apps Script web app (full CCCD / bank details never reach Supabase or this site's data)
+    export_file: async b => {
+      if (!b.url) return { ok: false, error: "Chưa cấu hình Apps Script xuất Excel (Admin ▸ Lương & chấm công ▸ Cài đặt)." };
+      const { data } = await client().auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      try {
+        const r = await fetch(b.url, { method: "POST", body: JSON.stringify({ action: "export", token, cycle: b.id, version: b.version }), redirect: "follow" });
+        return await r.json();
+      } catch (e) { return { ok: false, error: "Không gọi được Apps Script xuất Excel: " + e.message }; }
+    }
   };
 
   async function call(body) {
