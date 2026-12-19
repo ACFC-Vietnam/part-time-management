@@ -98,7 +98,8 @@ begin
   select coalesce(jsonb_agg(distinct s.msnv), '[]'), count(distinct s.msnv) into unknown, n_people
     from public.scans s where s.upload_id = u.id and not exists (select 1 from public.people p where p.msnv = s.msnv);
   select count(distinct msnv) into n_people from public.scans where upload_id = u.id;
-  delete from public.scan_uploads where month = u.month and half = u.half and id <> u.id and status in ('ready','replaced','error');
+  delete from public.scan_uploads where month = u.month and half = u.half and id <> u.id
+    and (status in ('ready','replaced','error') or (status = 'loading' and id < u.id));   -- older unfinished tries go too
   update public.scan_uploads set status = 'ready', people = n_people, unknown_codes = unknown where id = u.id;
   stats := private.att_build(u.month, u.half);
   update public.scan_uploads set built_at = now(), message = stats->>'message' where id = u.id;
