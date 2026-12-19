@@ -5,8 +5,9 @@
 
 insert into public.settings (key, value) values ('export_url', '""'), ('att_over_end_min', '30') on conflict (key) do nothing;
 
+-- volatile, not stable: it creates missing pay cycles, and Supabase runs stable RPCs in a read-only transaction
 create or replace function public.pt_pay_cycles() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 declare me public.profiles := private.me();
 begin
   if me.role::text not in ('admin','manager','hrbp','cb_lead','cb') then perform private.fail('Không có quyền xem kỳ lương.'); end if;

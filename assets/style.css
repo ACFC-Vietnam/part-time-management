@@ -549,8 +549,8 @@ body.has-selbar #view { padding-bottom: 90px; }
 .badge--warn { background: #FFF1DC; color: #8A5300; }
 
 /* ---------------------------------------------------------------- Phase 2: chấm công / lương (assets/att.js) */
-.atperiods { display: grid; gap: 10px; }
-.atperiod { padding: 14px 16px; display: grid; gap: 8px; }
+.atperiods { display: grid; gap: 12px; }
+.atperiod { padding: 16px; display: grid; gap: 8px; }
 .atperiod__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .atperiod__title { font-weight: 700; font-size: 16px; }
 .atperiod__foot { font-size: 13px; color: var(--muted); }
@@ -572,9 +572,12 @@ body.has-selbar #view { padding-bottom: 90px; }
 .atlines sup { color: var(--muted); font-size: 10px; margin-left: 1px; }
 .atwarn { margin: 6px 0 0; padding-left: 18px; }
 .atchecks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 200px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.atmult { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.atmult { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+@media (max-width: 960px) { .atmult { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .atmult { grid-template-columns: 1fr; } }
-.atform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.atform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.atform .input { flex: 1 1 180px; width: auto; }
+.atform .btn { flex: 0 0 auto; }
 .dtable tr.lv-red td { background: var(--err-50); }
 .dtable tr.lv-amber td { background: var(--warn-50); }
 .notice.atn { display: block; }
@@ -596,3 +599,13 @@ body.has-selbar #view { padding-bottom: 90px; }
   .atlines tr.is-issue { box-shadow: inset 3px 0 0 var(--err); }
   .atlines .c-act .input { width: 100%; }
 }
+/* Phase 2 tables use .tablecard like the Admin tab; timesheet lines keep their own phone layout */
+.tablecard .atlines td { vertical-align: top; }
+.card.section + .card.section { margin-top: 12px; }
+.atunit { display: inline-block; width: 36px; text-align: left; margin-left: 4px; }
+.atlh > div:first-child { flex: 1 1 0; min-width: 0; }
+.atlh > .btn, .atlh > .atactions { flex: 0 0 auto; }
+.tablecard .atlines th, .tablecard .atlines td { padding: 10px 8px; }
+.tablecard .atlines th:first-child, .tablecard .atlines td:first-child { padding-left: 14px; }
+.tablecard .atlines th:last-child, .tablecard .atlines td:last-child { padding-right: 14px; }
+.atlines .atnotes { min-width: 150px; max-width: 240px; }
