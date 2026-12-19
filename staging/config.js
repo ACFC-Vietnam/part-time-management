@@ -6,5 +6,6 @@ window.PTR_CONFIG = {
   LOGIN_DOMAIN: "pt.acfc.internal",
   HR_CONTACT: "HR Communication · hrcommunication@acfc.com.vn",
   POLL_SECONDS: 60,
-  STAGING: true
+  STAGING: true,
+  STORAGE_PREFIX: "stg."   // own browser storage names, so the live site's sign-in on the same domain is never read here
 };

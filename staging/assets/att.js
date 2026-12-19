@@ -7,7 +7,7 @@
   const A = { route: "periods", periods: null, period: null, batches: null, batchId: null, batch: null, filter: { status: "", q: "", issues: false },
               version: "w", people: null, peopleMonth: null, peopleWarn: false, peopleSort: "projected", admin: null, adminSec: "settings", cycles: null,
               picks: {}, mode: null };
-  try { A.version = localStorage.getItem("ptr.att.version") || "w"; } catch (e) { /* ignore */ }
+  try { A.version = localStorage.getItem(((window.PTR_CONFIG || {}).STORAGE_PREFIX || "") + "ptr.att.version") || "w"; } catch (e) { /* ignore */ }
 
   // ---------------------------------------------------------------- labels
   const STATUS = {
@@ -342,7 +342,7 @@
         <tbody>${lines.map(l => lineRow(l, C, mode, showPay)).join("") || `<tr><td class="l hint" colspan="12">Không có dòng.</td></tr>`}</tbody></table></div>`;
     // events
     view.querySelector("#atBack").addEventListener("click", () => { A.batch = null; A.mode = null; A.route = A.period ? "batches" : "periods"; if (A.period) A.batches = null; rerender(); });
-    view.querySelectorAll("[data-ver]").forEach(x => x.addEventListener("click", () => { A.version = x.dataset.ver; try { localStorage.setItem("ptr.att.version", A.version); } catch (e) { /* ignore */ } renderBatch(view); }));
+    view.querySelectorAll("[data-ver]").forEach(x => x.addEventListener("click", () => { A.version = x.dataset.ver; try { localStorage.setItem(((window.PTR_CONFIG || {}).STORAGE_PREFIX || "") + "ptr.att.version", A.version); } catch (e) { /* ignore */ } renderBatch(view); }));
     view.querySelector("#atOnly").addEventListener("change", e => { A.filter.issuesOnly = e.target.checked; renderBatch(view); });
     view.querySelectorAll("[data-edit]").forEach(x => x.addEventListener("click", () => editLine(R.lines.find(l => String(l.id) === x.dataset.edit), view)));
     view.querySelectorAll("[data-late]").forEach(x => x.addEventListener("click", () => lateLine(R.lines.find(l => String(l.id) === x.dataset.late), view)));

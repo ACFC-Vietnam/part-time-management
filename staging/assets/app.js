@@ -4,7 +4,9 @@
   const CFG = window.PTR_CONFIG || {};
   const DEMO = false;
   const app = document.getElementById("app");
-  const KEY_SESSION = "ptr.session3", KEY_LAST = "ptr.lastStore", KEY_LAST_NAME = "ptr.lastName", KEY_LAST_DEPT = "ptr.lastDept", KEY_GROUP = "ptr.group", KEY_META = "ptr.meta1";
+  // STORAGE_PREFIX (config.js) keeps a second copy of the site on the same domain (/staging/) from reading the live site's session.
+  const SP = CFG.STORAGE_PREFIX || "";
+  const KEY_SESSION = SP + "ptr.session3", KEY_LAST = SP + "ptr.lastStore", KEY_LAST_NAME = SP + "ptr.lastName", KEY_LAST_DEPT = SP + "ptr.lastDept", KEY_GROUP = SP + "ptr.group", KEY_META = SP + "ptr.meta1";
 
   // ---------------------------------------------------------------- helpers
   const pad = n => String(n).padStart(2, "0");
@@ -2449,7 +2451,8 @@
     if (!CFG.SUPABASE_URL && !window.PTR_SUPABASE_MOCK) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚙</div><div>Chưa cấu hình máy chủ (config.js ▸ SUPABASE_URL / SUPABASE_KEY).</div></div>`; return;
     }
-    const meta = await api("meta");
+    // never spin forever: after 20 s show "Thử lại" (a stuck sign-in refresh, a blocked script, a slow network)
+    const meta = await Promise.race([api("meta"), new Promise(ok => setTimeout(() => ok({ ok: false, error: "Không kết nối được máy chủ sau 20 giây. Kiểm tra mạng, đóng các tab khác của trang này rồi thử lại." }), 20000))]);
     if (!meta.ok) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚠</div><div>${esc(meta.error || "Không tải được dữ liệu.")}</div>
         <button class="btn btn--primary" type="button" onclick="location.reload()" style="margin-top:14px">Thử lại</button></div>`;
