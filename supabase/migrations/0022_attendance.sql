@@ -309,7 +309,8 @@ begin
       case when scan_out is not null and out_src = 'scan' and scan_out < e_at then 'early_out' end,
       case when exists (select 1 from unnest(coalesce(mids, '{}')) mid, public.tickets t
                          where t.id = res.ticket_id and mid is not null and not private.machine_fits(mid, t)) then 'wrong_location' end
-    ], null);
+    ], null)
+    where true;   -- safeupdate: the WHERE above is inside a sub-query and does not count
 
   -- write shift lines (confirmed batches are locked; adjustments and answers of existing lines are kept)
   for r in select res.*, res.ticket_id tid from res order by res.s_at loop
