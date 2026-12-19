@@ -146,6 +146,7 @@
     // ---- Phase 2: timesheet (chấm công) + payroll
     att_periods: () => rpc("pt_att_periods"),
     att_batches: b => rpc("pt_att_batches", { month: b.month, half: b.half }),
+    att_shifts: b => rpc("pt_att_shifts", { month: b.month, half: b.half }),
     att_batch: b => rpc("pt_att_batch", { batch: b.id }),
     att_line: b => rpc("pt_att_line_save", { p: b.payload }),
     att_send: b => rpc("pt_att_send", { batch: b.id }),
