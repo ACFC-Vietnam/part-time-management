@@ -261,8 +261,9 @@ begin
     scan_out = case when cardinality(used) >= 2 and used[cardinality(used)] - used[1] >= make_interval(mins => pair_min::int) then used[cardinality(used)]
                     when cardinality(used) >= 1 and used[1] - s_at > e_at - used[1] then used[1] end,
     extras   = case when cardinality(used) > 2 and used[cardinality(used)] - used[1] >= make_interval(mins => pair_min::int) then used[2:cardinality(used)-1]
-                    when cardinality(used) >= 2 and used[cardinality(used)] - used[1] < make_interval(mins => pair_min::int) then used[2:] else '{}' end;
-  update res set in_src = case when scan_in is not null then 'scan' end, out_src = case when scan_out is not null then 'scan' end;
+                    when cardinality(used) >= 2 and used[cardinality(used)] - used[1] < make_interval(mins => pair_min::int) then used[2:] else '{}' end
+    where true;   -- Supabase's safeupdate guard rejects an UPDATE without WHERE, even on a temp table
+  update res set in_src = case when scan_in is not null then 'scan' end, out_src = case when scan_out is not null then 'scan' end where true;
 
   -- back-to-back pairs (consecutive shifts of a person, gap ≤ gap_min)
   for r in
