@@ -105,6 +105,16 @@ function machineCsv() {
   t = await app();
   ok((await page.locator(".atshifts tbody tr").count()) >= 5 && /Giờ còn thiếu/.test(t) && /Tổng/.test(t), "View 2 by shift: store × shift rows");
   await snap("by-shift");
+  if (device === "desktop") {   // header stays in view while the table scrolls
+    await page.setViewportSize({ width: 1360, height: 420 });
+    const pos = await page.evaluate(() => { const card = document.querySelector(".card.tablecard"); card.scrollTop = 120;
+      const th = card.querySelector("thead th").getBoundingClientRect().top, ft = card.querySelector("tfoot td").getBoundingClientRect().bottom, c = card.getBoundingClientRect();
+      return { scrolls: card.scrollHeight > card.clientHeight, head: Math.round(th - c.top), foot: Math.round(c.bottom - ft) }; });
+    ok(pos.scrolls && Math.abs(pos.head) <= 2 && Math.abs(pos.foot) <= 2, "header and total row stay in view while scrolling", pos);
+    await snap("sticky-header");
+    await page.evaluate(() => { document.querySelector(".card.tablecard").scrollTop = 0; });
+    await page.setViewportSize(VIEW);
+  }
   await page.click('.atbatches tr[data-shift="09:00–14:00"]:has-text("OWNDAYS")'); await page.waitForSelector(".atgrid tr.is-focus");
   ok(true, "shift row opens the grid on that shift");
   await page.click("#atBack"); await page.waitForSelector(".atbatches"); await page.click('[data-lv="store"]'); await page.waitForSelector(".atbatches tbody tr");
