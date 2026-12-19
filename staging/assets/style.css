@@ -644,3 +644,14 @@ body.has-selbar #view { padding-bottom: 90px; }
   .atshifts tfoot td { background: none !important; }
   .atshifts tfoot tr { background: #FAF7F5; }
 }
+
+/* Phase 2 tables: header (and total row) stay in view while scrolling. The card scrolls inside the screen height,
+   because a sticky header only sticks within its nearest scrolling box (.tscroll scrolls sideways). */
+.card.tablecard:has(> .atsticky) { max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); overflow: auto; overscroll-behavior: contain; }
+.atsticky thead th { position: sticky; top: 0; z-index: 2; background: #FAF7F5; box-shadow: inset 0 -1px 0 var(--line); }
+.atsticky tfoot td { position: sticky; bottom: 0; z-index: 2; box-shadow: inset 0 1px 0 var(--line); }
+.atgrid thead th:first-child { left: 0; z-index: 3; }
+@media (max-width: 720px) {
+  .card.tablecard:has(> .atlines), .card.tablecard:has(> .atshifts) { max-height: none; overflow: visible; }
+  .atshifts tfoot td { position: static; box-shadow: none; }
+}
