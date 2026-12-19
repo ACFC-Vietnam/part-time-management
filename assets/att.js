@@ -721,5 +721,61 @@
       ${D.malls.map(m => `<tr><td class="l"><b>${esc(m.mall || "(trống)")}</b></td><td>${m.stores.length}</td><td class="l hint" style="white-space:normal">${esc(m.stores.join(" · "))}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
-  window.PTR_ATT = { render, openBatch };
+  // ---------------------------------------------------------------- DASHBOARD block (HR roles): timesheet status of the latest period, by role
+  const DASH = { at: 0, data: null, loading: false };
+  async function loadDash() {
+    DASH.loading = true;
+    const P = await U().api("att_periods");
+    let out = { ok: P.ok, error: P.error };
+    if (P.ok && P.periods.length) {
+      const p = P.periods.find(x => Object.keys(x.batches || {}).length) || P.periods[0];
+      const [B, H] = await Promise.all([U().api("att_batches", { month: p.month, half: p.half }),
+        can("admin", "manager", "hrbp", "ta_lead") ? U().api("att_people", { month: p.month }) : Promise.resolve(null)]);
+      const bs = B.ok ? B.batches : [];
+      const n = st => bs.filter(b => st.includes(b.status)).length;
+      out = { ok: true, p, total: bs.length, draft: n(["draft", "returned"]), returned: n(["returned"]), withStore: n(["with_store"]), overdue: bs.filter(b => b.overdue).length,
+        storeDone: n(["store_done"]), submitted: n(["submitted"]), confirmed: n(["confirmed"]),
+        mineDraft: bs.filter(b => b.canEdit && ["draft", "returned"].includes(b.status)).length,
+        b2b: bs.reduce((a, b) => a + (b.b2bPending || 0), 0), issues: bs.reduce((a, b) => a + (b.issues || 0), 0), disputed: bs.reduce((a, b) => a + (b.disputed || 0), 0),
+        red: H && H.ok ? H.people.filter(x => x.level === "red").length : null, amber: H && H.ok ? H.people.filter(x => x.level === "amber").length : null };
+    } else if (P.ok) out = { ok: true, p: null };
+    DASH.data = out; DASH.at = Date.now(); DASH.loading = false;
+  }
+  function dashCard(el, force) {
+    if (!el) return;
+    const fresh = DASH.data && Date.now() - DASH.at < 60000 && !force;
+    if (!fresh && !DASH.loading) loadDash().then(() => { const n = document.getElementById(el.id); if (n) dashCard(n); });
+    const D = DASH.data;
+    const head = p => `<div class="section__head"><h2 class="section__title">Chấm công${p ? ` <span class="en">· kỳ ${esc(p.label)}</span>` : ""}</h2>
+      <button class="linkbtn" type="button" data-attgo="">Mở chấm công →</button></div>`;
+    if (!D) { el.innerHTML = `<div class="card section atdash">${head(null)}<div class="kpis">${"<div class='skeleton' style='height:84px'></div>".repeat(4)}</div></div>`; return; }
+    if (!D.ok) { el.innerHTML = ""; return; }
+    if (!D.p) { el.innerHTML = `<div class="card section atdash">${head(null)}<p class="hint" style="margin:0">Chưa có dữ liệu máy chấm công.</p></div>`; bindDash(el); return; }
+    const c = D.p.cycle || {}, tiles = [];
+    const tile = (label, val, sub, go, cls) => tiles.push(`<button type="button" class="kpi atkpi${cls ? " " + cls : ""}" data-attgo="${go}"><div class="kpi__label">${label}</div><div class="kpi__value">${val}</div><div class="kpi__sub">${sub}</div></button>`);
+    const isTA = can("ta", "ta_lead"), isHRBP = can("hrbp"), all = can("admin", "manager");
+    if (isTA || all) {
+      tile("Cần TA soát", isTA && role() === "ta" ? D.mineDraft : D.draft, `${D.returned ? `<b>${D.returned}</b> bị HRBP trả lại · ` : ""}${D.issues} dòng cần xem`, "draft", isTA && D.draft ? "kpi--main" : "");
+      tile("Liền ca chờ xác nhận", D.b2b, D.b2b ? "phải xác nhận / tách trước khi gửi" : "không có", "draft", D.b2b ? "atkpi--warn" : "");
+    }
+    tile("Chờ cửa hàng", D.withStore, D.overdue ? `<b>${D.overdue}</b> quá 2 ngày → TA hoàn tất được` : `${D.disputed} dòng cửa hàng không đồng ý`, D.overdue ? "overdue" : "with_store", D.overdue ? "atkpi--warn" : "");
+    tile("Chờ HRBP xác nhận", D.submitted + D.storeDone, `${D.submitted} đã gửi · ${D.storeDone} chờ TA hoàn tất`, "submitted", isHRBP && D.submitted ? "kpi--main" : "");
+    if (isHRBP || all) tile("Đã chốt", `${D.confirmed}/${D.total}`, c.cbDeadline ? `gửi C&B trước <b>${esc(dmyFull(c.cbDeadline))}</b> · trả lương ${esc(dmyFull(c.payDate))}` : "bảng công", "confirmed");
+    if (D.red != null) tile("Giờ quy đổi tháng", `<span style="color:var(--err)">${D.red}</span> / <span style="color:var(--warn)">${D.amber}</span>`, "người vượt / sắp chạm giới hạn", "people", D.red ? "atkpi--warn" : "");
+    el.innerHTML = `<div class="card section atdash">${head(D.p)}
+      ${c.storeDeadline ? `<p class="hint" style="margin:-6px 0 12px">Cửa hàng xác nhận trước <b>${esc(dtLabel(c.storeDeadline))}</b> · kỳ lương ${esc(c.code || "")}</p>` : ""}
+      <div class="kpis atdash__kpis">${tiles.join("")}</div></div>`;
+    bindDash(el);
+  }
+  function bindDash(el) {
+    el.querySelectorAll("[data-attgo]").forEach(b => b.addEventListener("click", () => {
+      const go = b.dataset.attgo, D = DASH.data;
+      if (go === "people") { U().go("people"); return; }
+      A.filter.status = ["draft", "confirmed", "with_store", "submitted", "overdue"].includes(go) ? go : ""; A.filter.issues = false; A.filter.q = "";
+      if (D && D.p) { A.period = { month: D.p.month, half: D.p.half }; A.batches = null; A.route = "batches"; } else A.route = "periods";
+      U().go("att");
+    }));
+  }
+
+  window.PTR_ATT = { render, openBatch, dashCard };
 })();

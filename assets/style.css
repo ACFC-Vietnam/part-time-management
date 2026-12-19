@@ -609,3 +609,10 @@ body.has-selbar #view { padding-bottom: 90px; }
 .tablecard .atlines th:first-child, .tablecard .atlines td:first-child { padding-left: 14px; }
 .tablecard .atlines th:last-child, .tablecard .atlines td:last-child { padding-right: 14px; }
 .atlines .atnotes { min-width: 150px; max-width: 240px; }
+/* Dashboard ▸ Chấm công block */
+.atdash { margin-bottom: 14px; }
+.atdash__kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 0; }
+.atkpi { font: inherit; text-align: left; color: inherit; cursor: pointer; width: 100%; box-shadow: none; }
+.atkpi:hover { border-color: var(--wine); }
+.atkpi--warn { border-color: #F1DDB5; background: var(--warn-50); }
+.kpi--main.atkpi { color: #fff; }

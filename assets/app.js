@@ -464,6 +464,7 @@
     const upcoming = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : null;
     const unread = state.counts ? state.counts.unread : 0;
     if (["new", "list", "inbox", "att"].indexOf(state.tab) < 0) state.tab = "new";
+    const tsl = tabsScroll();
     app.innerHTML = `
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-tab="new" aria-selected="${state.tab === "new"}">Tạo yêu cầu</button>
@@ -472,6 +473,7 @@
         <button class="tab" role="tab" data-tab="inbox" aria-selected="${state.tab === "inbox"}">Việc cần làm ${unread ? `<span class="tab__count tab__count--hot">${unread}</span>` : ""}</button>
       </div>
       <div id="view"></div>`;
+    keepTabsScroll(tsl);
     app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderMain(); }));
     if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view"));
     else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
@@ -1119,9 +1121,11 @@
     const c = state.counts || {};
     const badge = k => k === "approve" && c.pending ? `<span class="tab__count${c.pendingUrgent ? " tab__count--hot" : ""}">${c.pending}</span>`
       : k === "shifts" && c.toAssign ? `<span class="tab__count">${c.toAssign}</span>` : k === "inbox" && c.unread ? `<span class="tab__count tab__count--hot">${c.unread}</span>` : "";
+    const tsl = tabsScroll();
     app.innerHTML = `
       <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" role="tab" data-tatab="${k}" aria-selected="${state.taTab === k}">${l} ${badge(k)}</button>`).join("")}</div>
       <div id="view"></div>`;
+    keepTabsScroll(tsl);
     app.querySelectorAll("[data-tatab]").forEach(b => b.addEventListener("click", () => { state.taTab = b.dataset.tatab; renderHR(); }));
     const view = document.getElementById("view"), k = state.taTab;
     drawSelBar();
@@ -1879,6 +1883,7 @@
         <div><h1 class="page-title">Dashboard</h1><p class="page-sub" style="margin:0">Yêu cầu đã duyệt${hasRole("ta", "ta_lead") ? " trong phạm vi nhóm" : ""} · cập nhật ${esc(d.generated)}${d.pending ? ` · <b>${d.pending}</b> yêu cầu đang chờ HRBP duyệt (chưa tính)` : ""}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="dReload">${D.loading ? SPIN : "↻"} Làm mới</button>
       </div>
+      ${window.PTR_ATT ? `<div id="dAtt"></div>` : ""}
       <div class="dfilters">
         <select class="select" id="dPreset" aria-label="Thời gian">${PRESETS.map(p => `<option value="${p[0]}" ${p[0] === D.preset ? "selected" : ""}>${p[1]}</option>`).join("")}</select>
         <input class="input" type="date" id="dFrom" value="${D.from}" aria-label="Từ ngày" ${D.preset === "custom" ? "" : "disabled"}>
@@ -1919,9 +1924,10 @@
         Giờ ngày 06:00–22:00, giờ đêm 22:00–06:00 (ca 18:00–24:00 = 4 h ngày + 2 h đêm). <b>Ca đêm</b> = ca có ít nhất 1 giờ đêm. Ca không giờ cố định (00:00–00:00) tính 0 giờ.
         <b>% gấp</b> = lượt có ngày làm trong vòng ${state.meta.urgentDays || 2} ngày kể từ lúc gửi. Audit pool hiển thị “AUDIT POOL &lt;tỉnh&gt;”.
         <b>PT ở cửa hàng còn tuyển FT</b> = số ca yêu cầu trong bộ lọc mà cửa hàng (hoặc pool) hiện còn vị trí full-time trạng thái Processing ÷ tổng ca yêu cầu; số FT là tổng hiện tại, không theo bộ lọc${d.ftSynced ? ` (đồng bộ ${esc(d.ftSynced)})` : ""}.
-        Lọc thời gian theo ngày làm. Giờ thực tế (chấm công) và bảng lương sẽ có ở giai đoạn tháng 2/2027.</p>`;
+        Lọc thời gian theo ngày làm. Giờ thực tế (chấm công) xem ở khối <b>Chấm công</b> phía trên và tab Chấm công.</p>`;
     const re = () => drawDash(container);
-    el.querySelector("#dReload").addEventListener("click", () => { D.data = null; loadDash(container); });
+    if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"));
+    el.querySelector("#dReload").addEventListener("click", () => { D.data = null; if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"), true); loadDash(container); });
     el.querySelector("#dPreset").addEventListener("change", e => { D.preset = e.target.value; re(); });
     el.querySelector("#dFrom").addEventListener("change", e => { D.from = e.target.value; if (D.to && D.from > D.to) D.to = D.from; re(); });
     el.querySelector("#dTo").addEventListener("change", e => { D.to = e.target.value; re(); });
@@ -2447,6 +2453,16 @@
     if (isRequester()) { state.tab = "inbox"; renderMain(); } else { state.taTab = "inbox"; renderHR(); }
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.session) pollCounts(); });
+  // the tab bar is redrawn on every tab change: keep its horizontal scroll, and only nudge it if the selected tab is hidden
+  function keepTabsScroll(prev) {
+    const bar = app.querySelector(".tabs"); if (!bar) return;
+    bar.scrollLeft = prev || 0;
+    const sel = bar.querySelector('[aria-selected="true"]'); if (!sel) return;
+    const l = sel.offsetLeft - bar.offsetLeft, r = l + sel.offsetWidth;
+    if (l < bar.scrollLeft) bar.scrollLeft = l - 8;
+    else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 8;
+  }
+  function tabsScroll() { const bar = app.querySelector(".tabs"); return bar ? bar.scrollLeft : 0; }
   (async function boot() {
     if (!CFG.SUPABASE_URL && !window.PTR_SUPABASE_MOCK) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚙</div><div>Chưa cấu hình máy chủ (config.js ▸ SUPABASE_URL / SUPABASE_KEY).</div></div>`; return;

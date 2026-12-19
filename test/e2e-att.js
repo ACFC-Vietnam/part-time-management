@@ -117,6 +117,12 @@ function machineCsv() {
   await page.click("[data-ver='a']"); ok(/Thực tế/.test(await app()), "version switch"); await page.click("[data-ver='w']");
   await page.click("#atSend"); ok(/Đã gửi cửa hàng/.test(await waitToast(/Đã gửi/)), "TA sends to store");
   await page.waitForSelector(".badge:has-text('Chờ cửa hàng xác nhận')"); await snap("batch-with-store");
+  await tab("Dashboard"); await page.waitForSelector(".atdash .atkpi", { timeout: 15000 });
+  t = await page.locator(".atdash").innerText();
+  ok(/Cần TA soát/.test(t) && /Liền ca chờ xác nhận/.test(t) && /Chờ cửa hàng/.test(t) && /Giờ quy đổi tháng/.test(t) && !/Đã chốt/.test(t), "TA Lead dashboard: timesheet tiles for TA", t.slice(0, 200));
+  await snap("dash-talead");
+  await page.click('.atdash [data-attgo="with_store"]'); await page.waitForSelector(".atbatches");
+  ok((await page.locator(".atbatches tbody tr").count()) === 1 && /Chờ cửa hàng xác nhận/.test(await app()), "tile opens Chấm công filtered");
   await tab("Tổng hợp giờ"); await page.waitForSelector(".kpis");
   t = await app(); ok(/Tổng hợp giờ theo người/.test(t) && !/Tạm tính/.test(t), "View 1 for TA Lead: hours, no pay"); await snap("view1-lead");
   await logout();
@@ -144,6 +150,12 @@ function machineCsv() {
   t = await page.locator("#atPrev").innerText();
   ok(/dòng TA điều chỉnh/.test(t) && /không đồng ý/.test(t), "HRBP warning box (adjusted lines, disputes)", t.slice(0, 200));
   await snap("hrbp-warning");
+  await tab("Dashboard"); await page.waitForSelector(".atdash .atkpi", { timeout: 15000 });
+  t = await page.locator(".atdash").innerText();
+  ok(/Chờ HRBP xác nhận/.test(t) && /Đã chốt/.test(t) && !/Cần TA soát/.test(t), "HRBP dashboard: HRBP tiles", t.slice(0, 200));
+  await snap("dash-hrbp");
+  await page.click('.atdash [data-attgo="submitted"]'); await page.waitForSelector(".atbatches"); await page.click('.atbatches tr:has-text("OWNDAYS")');
+  await page.waitForSelector("#atDecideGo"); await page.click("#atDecideGo"); await page.waitForSelector(".atwarn", { timeout: 15000 });
   await page.click("#dcAll"); ok(/Đã xác nhận bảng công/.test(await waitToast(/Đã xác nhận/)), "HRBP confirms all");
   await page.waitForSelector(".badge:has-text('Đã chốt')"); ok(/K\/h/.test(await app()), "HRBP sees pay"); await snap("confirmed");
   await tab("Bảng lương"); await page.waitForSelector("[data-export]"); ok(/2026-12/.test(await app()), "payroll lists the December cycle"); await snap("payroll");
@@ -166,6 +178,12 @@ function machineCsv() {
   await page.click('[data-sec="mult"]'); await page.fill("#hdD", "2027-02-06"); await page.fill("#hdN", "Tết Nguyên Đán"); await page.click("#hdAdd");
   ok(/Đã thêm/.test(await waitToast(/Đã thêm/)), "admin adds a dated holiday");
   await page.click('[data-sec="machines"]'); ok(/HCM Owndays Saigon Center/.test(await app()), "machines list");
+  // the tab bar keeps its scroll position when a tab is picked (phone: the bar scrolls sideways)
+  await page.evaluate(() => { const b = document.querySelector(".tabs"); b.scrollLeft = b.scrollWidth; });
+  const before = await page.evaluate(() => document.querySelector(".tabs").scrollLeft);
+  await page.click('.tab:has-text("Lương & chấm công")'); await page.waitForTimeout(300);
+  const after = await page.evaluate(() => document.querySelector(".tabs").scrollLeft);
+  ok(before === 0 || after > 0, "tab bar keeps its scroll position", { before, after });
 
   console.log(`\n${pass} passed, ${fail} failed${errors.length ? "\nPage errors:\n  " + [...new Set(errors)].join("\n  ") : ""}`);
   await browser.close(); process.exit(fail || errors.length ? 1 : 0);
