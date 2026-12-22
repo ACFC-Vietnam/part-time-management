@@ -50,6 +50,8 @@
   // ---------------------------------------------------------------- entry
   function render(tab, view) {
     A.tab = tab;
+    document.body.classList.add("is-wide");
+    if (tab !== "att" || A.route !== "batch") dropBar();
     if (tab === "people") return renderPeople(view);
     if (tab === "payroll") return renderPayroll(view);
     if (tab === "attadmin") return renderAdmin(view);
@@ -335,7 +337,6 @@
     const lines = R.lines.filter(l => !A.filter.issuesOnly || isIssue(l))
       .slice().sort((x, y) => (x.date + (x.stdStart || x.scanIn || "") + x.name).localeCompare(y.date + (y.stdStart || y.scanIn || "") + y.name));
     const tot = R.lines.reduce((a, l) => { a.conv += Number(ver(l).conv); a.pay += l.pay ? Number(A.version === "a" ? l.pay.a : l.pay.w) : 0; return a; }, { conv: 0, pay: 0 });
-    const picks = A.picks;
     const deadline = b.deadline ? tsLocal(b.deadline) : "";
     const info = b.status === "with_store" ? `Cửa hàng xác nhận trước <b>${esc(tsLocal(b.dueAt))}</b>${b.overdue ? ` <span class="tag tag--warn">đã quá 2 ngày → TA có thể hoàn tất</span>` : ""} · hạn cuối kỳ <b>${esc(deadline)}</b>` :
       b.status === "returned" ? `HRBP trả lại ${b.rejected} dòng — TA xem lại rồi gửi lại.` :
@@ -347,35 +348,31 @@
     if (C.send) actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atSend">Gửi cửa hàng xác nhận →</button>`);
     if (C.submit) actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atSubmit">Hoàn tất & gửi HRBP →</button>`);
     if (C.verify && mode !== "verify") actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atVerifyGo">Xác nhận bảng công</button>`);
-    if (C.decide && mode !== "decide") actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atDecideGo">Xác nhận / từ chối…</button>`);
-    if (C.reopen) actions.push(`<button class="btn btn--ghost btn--sm" type="button" id="atReopen">Mở lại</button>`);
+    if (C.decide && mode !== "decide") actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atDecideGo">Xem & duyệt</button>`);
+    if (C.reopen && !mode) actions.push(`<button class="btn btn--ghost btn--sm" type="button" id="atReopen">Mở lại</button>`);
     const showPay = R.pay;
-    const picked = Object.keys(picks).length;
     view.innerHTML = `
       <div class="listhead atlh"><div><button class="linkbtn" type="button" id="atBack">← ${A.period ? "Kỳ " + esc(b.period) : "Chấm công"}</button>
         <h1 class="page-title">${esc(b.label)} ${badge(b.status)}</h1>
         <p class="page-sub" style="margin:0">Kỳ ${esc(b.period)} · ${b.people} người · ${R.lines.length} dòng · ${b.issues} cần xem · <b>${num(tot.conv)}</b> giờ quy đổi${showPay ? ` · <b>${vnd(tot.pay)}</b>` : ""}</p></div>
-        <div class="atactions">${actions.join("")}</div></div>
-      <div class="notice atn notice--info" style="margin-bottom:14px">${info}</div>
-      ${b.reopenReason ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Đã mở lại: ${esc(b.reopenReason)}</div>` : ""}
-      ${mode === "verify" ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Đánh dấu <b>Không đồng ý</b> ở dòng sai và ghi lý do. Các dòng còn lại được xem là <b>đồng ý</b>.
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary btn--sm" type="button" id="atVerify">Xác nhận (${R.lines.length - picked} đồng ý · ${picked} không đồng ý)</button><button class="btn btn--ghost btn--sm" type="button" id="atCancelMode">Huỷ</button></div></div>` : ""}
-      ${mode === "decide" ? `<div id="atPrev" class="notice atn notice--warn" style="margin-bottom:14px"><span class="spinner"></span> Đang tính phần chi thêm…</div>` : ""}
-      ${mode ? "" : `<div class="seg" style="margin-bottom:12px" role="group" aria-label="Cách xem">
-        <button class="chip" type="button" data-lnv="line" aria-pressed="${A.lineView !== "grid"}">Theo dòng</button>
-        <button class="chip" type="button" data-lnv="grid" aria-pressed="${A.lineView === "grid"}">Theo ca × ngày</button></div>`}
+        ${mode ? "" : `<div class="atactions">${actions.join("")}</div>`}</div>
+      ${flowCard(b, info)}
+      ${mode === "decide" ? `<div id="atPrev" class="card atcheck"><span class="spinner"></span> Đang tính phần chi thêm so với dữ liệu máy…</div>` : ""}
       <div class="toolbar">
+        ${mode ? "" : `<div class="seg" role="group" aria-label="Cách xem">
+          <button class="chip" type="button" data-lnv="line" aria-pressed="${A.lineView !== "grid"}">Theo dòng</button>
+          <button class="chip" type="button" data-lnv="grid" aria-pressed="${A.lineView === "grid"}">Theo ca × ngày</button></div>`}
         <div class="seg" role="group" aria-label="Phiên bản giờ">
           <button class="chip" type="button" data-ver="w" aria-pressed="${A.version === "w"}">Trong ca (chính thức)</button>
           <button class="chip" type="button" data-ver="a" aria-pressed="${A.version === "a"}">Thực tế</button></div>
         <label class="check"><input type="checkbox" id="atOnly"${A.filter.issuesOnly ? " checked" : ""}> Chỉ dòng cần xem</label>
-        <span class="hint">N = ngày · Đ = đêm (22–06) · LN/LĐ = ngày lễ · Giờ quy đổi làm tròn 0,5 mỗi ca</span></div>
-      ${A.lineView === "grid" && !mode ? shiftGrid(R) : `<div class="card tscroll tablecard"><table class="dtable atsticky atlines"><thead><tr>
+        <span class="hint attool__legend">N = ngày · Đ = đêm (22–06) · LN/LĐ = ngày lễ · làm tròn 0,5 mỗi ca</span></div>
+      ${A.lineView === "grid" && !mode ? shiftGrid(R) : `<div class="card tscroll tablecard"><table class="dtable atsticky atlines${mode ? " is-mode" : ""}"><thead><tr>
         <th class="l">Ngày</th><th class="l">Nhân viên</th><th class="l">Ca</th><th class="l">Vào</th><th class="l">Ra</th><th class="l">Giờ</th><th>Quy đổi</th>${showPay ? "<th>Tạm tính</th>" : ""}
-        <th class="l">Ghi chú</th><th class="l">Cửa hàng</th><th class="l">HRBP</th><th class="l"></th></tr></thead>
+        <th class="l">Ghi chú</th><th class="l">Cửa hàng</th><th class="l">HRBP</th><th class="l">${mode === "verify" ? "Cửa hàng xác nhận" : mode === "decide" ? "HRBP quyết định" : ""}</th></tr></thead>
         <tbody>${lines.map(l => lineRow(l, C, mode, showPay)).join("") || `<tr><td class="l hint" colspan="12">Không có dòng.</td></tr>`}</tbody></table></div>`}`;
     // events
-    view.querySelector("#atBack").addEventListener("click", () => { A.batch = null; A.mode = null; A.route = A.period ? "batches" : "periods"; if (A.period) A.batches = null; rerender(); });
+    view.querySelector("#atBack").addEventListener("click", () => { A.batch = null; A.mode = null; A.picks = {}; dropBar(); A.route = A.period ? "batches" : "periods"; if (A.period) A.batches = null; rerender(); });
     view.querySelectorAll("[data-ver]").forEach(x => x.addEventListener("click", () => { A.version = x.dataset.ver; try { localStorage.setItem(((window.PTR_CONFIG || {}).STORAGE_PREFIX || "") + "ptr.att.version", A.version); } catch (e) { /* ignore */ } renderBatch(view); }));
     view.querySelector("#atOnly").addEventListener("change", e => { A.filter.issuesOnly = e.target.checked; renderBatch(view); });
     view.querySelectorAll("[data-lnv]").forEach(x => x.addEventListener("click", () => { A.lineView = x.dataset.lnv; A.shiftFocus = ""; renderBatch(view); }));
@@ -384,27 +381,109 @@
       if (C.edit && l.kind !== "registration") editLine(l, view); else lineInfo(l);
     }));
     const foc = view.querySelector(".atgrid tr.is-focus"); if (foc) foc.scrollIntoView({ block: "nearest" });
-    view.querySelectorAll("[data-edit]").forEach(x => x.addEventListener("click", () => editLine(R.lines.find(l => String(l.id) === x.dataset.edit), view)));
-    view.querySelectorAll("[data-late]").forEach(x => x.addEventListener("click", () => lateLine(R.lines.find(l => String(l.id) === x.dataset.late), view)));
-    view.querySelectorAll("[data-pick]").forEach(x => x.addEventListener("change", () => {
-      if (x.checked) picks[x.dataset.pick] = picks[x.dataset.pick] || ""; else delete picks[x.dataset.pick]; renderBatch(view); }));
-    view.querySelectorAll("[data-picknote]").forEach(x => x.addEventListener("input", () => { picks[x.dataset.picknote] = x.value; }));
-    const on = (id, f) => { const el = view.querySelector(id); if (el) el.addEventListener("click", f); };
+    const findLine = id => R.lines.find(l => String(l.id) === String(id));
+    const tbl = view.querySelector(".atlines");
+    if (tbl) tbl.addEventListener("click", ev => {
+      const x = ev.target.closest("button"); if (!x || !tbl.contains(x)) return;
+      const d = x.dataset;
+      if (d.edit) editLine(findLine(d.edit), view);
+      else if (d.late) lateLine(findLine(d.late), view);
+      else if (d.ok) { delete A.picks[d.ok]; refreshLine(view, R, findLine(d.ok)); }
+      else if (d.no || d.reason) { const id = d.no || d.reason; pickReason(view, R, findLine(id)); }
+    });
+    const on = (id, f) => { const el = view.querySelector(id) || document.querySelector("#atbar " + id); if (el) el.addEventListener("click", f); };
     on("#atSend", async ev => { U().busy(ev.currentTarget, true, "Đang gửi…"); const r = await U().api("att_send", { id: b.id }); U().busy(ev.currentTarget, false); done(r, "Đã gửi cửa hàng xác nhận.", view); });
     on("#atSubmit", async ev => {
       if (b.status === "with_store" && !confirm("Cửa hàng chưa xác nhận (đã quá 2 ngày). Gửi HRBP với đánh dấu “Cửa hàng chưa xác nhận”?")) return;
       U().busy(ev.currentTarget, true, "Đang gửi…"); const r = await U().api("att_submit", { id: b.id }); U().busy(ev.currentTarget, false); done(r, "Đã gửi HRBP.", view); });
     on("#atVerifyGo", () => { A.mode = "verify"; A.picks = {}; renderBatch(view); });
     on("#atDecideGo", () => { A.mode = "decide"; A.picks = {}; renderBatch(view); });
-    on("#atCancelMode", () => { A.mode = null; A.picks = {}; renderBatch(view); });
-    on("#atVerify", async ev => {
-      const disputes = Object.keys(picks).map(k => ({ line: Number(k), note: (picks[k] || "").trim() }));
-      if (disputes.some(d => !d.note)) { U().toast("Vui lòng ghi lý do cho dòng không đồng ý.", true); return; }
-      U().busy(ev.currentTarget, true, "Đang gửi…"); const r = await U().api("att_verify", { id: b.id, disputes }); U().busy(ev.currentTarget, false);
-      if (r.ok) { A.mode = null; A.picks = {}; } done(r, "Đã xác nhận bảng công.", view); });
-    on("#atReopen", () => reasonModal("Mở lại bảng công", "Bảng công sẽ quay về bước TA soát. Lý do:", "Mở lại", async (reason, btn) => {
+    on("#atReopen", () => reasonSheet({ title: "Mở lại bảng công", sub: "Bảng công quay về bước TA soát. Mọi người sẽ thấy lý do này.",
+      chips: ["Cửa hàng cập nhật lại", "Sai dữ liệu máy chấm công", "TA cần điều chỉnh thêm"], okLabel: "Mở lại", danger: true }, async (reason, btn) => {
       U().busy(btn, true); const r = await U().api("att_reopen", { id: b.id, reason }); U().busy(btn, false); if (r.ok) U().closeModal(); done(r, "Đã mở lại.", view); }));
+    if (mode) modeBar(view, R); else dropBar();
     if (mode === "decide") decidePanel(view, R);
+  }
+  // where the timesheet is in its flow: TA soát → cửa hàng → TA hoàn tất → HRBP → đã chốt
+  const STEPS = [["TA soát"], ["Cửa hàng xác nhận"], ["TA hoàn tất"], ["HRBP xác nhận"], ["Đã chốt"]];
+  const STEP_AT = { draft: 0, returned: 0, with_store: 1, store_done: 2, submitted: 3, confirmed: 4 };
+  function flowCard(b, info) {
+    const at = STEP_AT[b.status] == null ? 0 : STEP_AT[b.status];
+    return `<div class="card atflow">
+      <ol class="atsteps">${STEPS.map(([t], i) => `<li class="${i < at || b.status === "confirmed" ? "is-done" : i === at ? "is-now" : ""}${i === at && b.status === "returned" ? " is-back" : ""}"><span class="atsteps__dot">${i < at || b.status === "confirmed" ? "✓" : i + 1}</span><span class="atsteps__t">${esc(t)}</span></li>`).join("")}</ol>
+      <div class="atflow__info">${info}${b.reopenReason ? `<div class="atflow__note">Đã mở lại: ${esc(b.reopenReason)}</div>` : ""}</div></div>`;
+  }
+  // bottom action bar while the store / HRBP goes through the lines
+  function dropBar() { const x = document.getElementById("atbar"); if (x) x.remove(); }
+  function modeBar(view, R) {
+    dropBar();
+    const n = R.lines.length, picked = Object.keys(A.picks).length, verify = A.mode === "verify";
+    const el = document.createElement("div"); el.id = "atbar"; el.className = "sumbar atbar";
+    el.innerHTML = `<div class="sumbar__in atbar__in"><div class="sumbar__txt">
+        <b>${verify ? `${n - picked} đồng ý · <span class="${picked ? "atbar__no" : ""}">${picked} báo sai</span>` : `${n - picked} duyệt · <span class="${picked ? "atbar__no" : ""}">${picked} trả TA</span>`}</b>
+        <span class="atbar__hint">${verify ? "Dòng chưa đúng: bấm <strong>✕ Sai</strong> và ghi lý do. Các dòng còn lại được xem là đồng ý." : "Dòng chưa đúng: bấm <strong>✕ Trả lại</strong> — dòng đó về số liệu máy và quay lại TA."}</span></div>
+      <div class="atbar__btns"><button class="btn btn--ghost" type="button" id="atCancelMode">Huỷ</button>
+        ${verify ? `<button class="btn btn--primary" type="button" id="atVerify">Gửi xác nhận</button>`
+          : picked ? `<button class="btn btn--err" type="button" id="dcRej" disabled>Duyệt, trả TA ${picked} dòng</button>` : `<button class="btn btn--primary" type="button" id="dcAll" disabled>Duyệt tất cả</button>`}</div></div>`;
+    document.body.appendChild(el);
+    const b = R.batch;
+    el.querySelector("#atCancelMode").addEventListener("click", () => { A.mode = null; A.picks = {}; dropBar(); renderBatch(view); });
+    const vb = el.querySelector("#atVerify"); if (vb) vb.addEventListener("click", async ev => {
+      const disputes = Object.keys(A.picks).map(k => ({ line: Number(k), note: A.picks[k] }));
+      U().busy(ev.currentTarget, true, "Đang gửi…"); const r = await U().api("att_verify", { id: b.id, disputes }); U().busy(ev.currentTarget, false);
+      if (r.ok) { A.mode = null; A.picks = {}; dropBar(); } done(r, "Đã xác nhận bảng công.", view); });
+    const go = async (payload, btn) => {
+      U().busy(btn, true); const x = await U().api("att_decide", { id: b.id, payload }); U().busy(btn, false);
+      if (x.ok) { A.mode = null; A.picks = {}; dropBar(); } done(x, x.ok && x.status === "returned" ? `Đã trả TA ${x.rejected} dòng.` : "Đã xác nhận bảng công.", view);
+    };
+    const all = el.querySelector("#dcAll"); if (all) all.addEventListener("click", ev => go({ acceptAll: true }, ev.currentTarget));
+    const rej = el.querySelector("#dcRej"); if (rej) rej.addEventListener("click", ev => go({ rejects: Object.keys(A.picks).map(k => ({ line: Number(k), note: A.picks[k] })) }, ev.currentTarget));
+    if (A.mode === "decide" && A.previewReady) el.querySelectorAll("#dcAll, #dcRej").forEach(x => { x.disabled = false; });
+  }
+  // redraw one line (keeps the table's scroll position) and the bar
+  function refreshLine(view, R, l) {
+    if (!l) return;
+    const tr = view.querySelector(`.atlines tr[data-line="${l.id}"]`);
+    if (tr) tr.outerHTML = lineRow(l, R.can, A.mode, R.pay);
+    modeBar(view, R);
+  }
+  const QUICK = {
+    verify: ["Nhân viên không đi làm", "Nhân viên có đi làm, quên chấm công", "Sai giờ vào", "Sai giờ ra", "Sai ca / sai ngày"],
+    decide: ["Thiếu bằng chứng cho điều chỉnh", "Giờ điều chỉnh chưa hợp lý", "OT chưa được duyệt", "Cần cửa hàng xác nhận lại", "Trùng ca / trùng người"] };
+  function pickReason(view, R, l) {
+    if (!l) return;
+    const verify = A.mode === "verify", had = A.picks[l.id] != null;
+    reasonSheet({ title: verify ? "Báo dòng chưa đúng" : "Trả lại dòng cho TA", line: l, chips: QUICK[A.mode] || [], value: A.picks[l.id] || "",
+      sub: verify ? "TA sẽ xem lý do này và điều chỉnh." : "Dòng này về số liệu máy (giờ chưa xác nhận = 0) và quay lại TA xem lại.",
+      okLabel: verify ? "Đánh dấu sai" : "Trả lại dòng này", danger: true, clearLabel: had ? "Bỏ đánh dấu" : "" },
+      (reason) => { A.picks[l.id] = reason; U().closeModal(); refreshLine(view, R, l); },
+      () => { delete A.picks[l.id]; U().closeModal(); refreshLine(view, R, l); });
+  }
+  // one sheet for every "why?": what it is about, quick reasons, free text
+  function reasonSheet(o, onOk, onClear) {
+    const l = o.line, v = l ? ver(l) : null;
+    const M = U().openModal(`<h2 class="modal__title">${esc(o.title)}</h2>
+      ${l ? `<div class="atrs__line"><div><b>${esc(l.name)}</b> <span class="hint mono">${esc(l.msnv)}</span></div>
+        <div class="hint">${esc(U().DOW[U().toDate(l.date).getDay()])} ${esc(dmyFull(l.date))} · Ca ${l.stdStart ? esc(hm(l.stdStart) + "–" + hm(l.stdEnd)) : "—"} · Vào ${esc(hm(l.adjIn || l.scanIn) || "—")} · Ra ${esc(hm(l.adjOut || l.scanOut) || "—")} · ${num(v.conv)} giờ</div>
+        ${(l.flags || []).length ? `<div style="margin-top:6px">${flagTags(l.flags)}</div>` : ""}</div>` : ""}
+      <p class="hint" style="margin:10px 0">${esc(o.sub || "")}</p>
+      ${o.chips && o.chips.length ? `<div class="atrs__chips" role="group" aria-label="Lý do thường gặp">${o.chips.map(c => `<button class="chip" type="button" data-q="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}
+      <label class="field" style="margin-top:12px"><span class="field__label">Lý do</span>
+        <textarea class="textarea" id="rmT" rows="3" placeholder="Chọn lý do ở trên hoặc tự ghi…">${esc(o.value || "")}</textarea></label>
+      <div class="modal__actions">${o.clearLabel ? `<button class="btn btn--ghost atrs__clear" type="button" id="rmClear">${esc(o.clearLabel)}</button>` : ""}
+        <button class="btn btn--ghost" type="button" data-close>Huỷ</button>
+        <button class="btn ${o.danger ? "btn--err" : "btn--primary"}" type="button" id="rmOk">${esc(o.okLabel)}</button></div>`);
+    const ta = M.querySelector("#rmT");
+    const sync = () => M.querySelectorAll("[data-q]").forEach(c => c.setAttribute("aria-pressed", ta.value.split(/\s*;\s*/).includes(c.dataset.q)));
+    M.querySelectorAll("[data-q]").forEach(c => c.addEventListener("click", () => {
+      const parts = ta.value.split(/\s*;\s*/).map(x => x.trim()).filter(Boolean), i = parts.indexOf(c.dataset.q);
+      if (i >= 0) parts.splice(i, 1); else parts.push(c.dataset.q);
+      ta.value = parts.join("; "); sync(); ta.focus();
+    }));
+    ta.addEventListener("input", sync); sync();
+    setTimeout(() => { if (!matchMedia("(max-width: 720px)").matches) ta.focus(); }, 30);
+    M.querySelector("#rmOk").addEventListener("click", ev => { const t = ta.value.trim(); if (!t) { U().toast("Vui lòng chọn hoặc ghi lý do.", true); ta.focus(); return; } onOk(t, ev.currentTarget); });
+    const cl = M.querySelector("#rmClear"); if (cl && onClear) cl.addEventListener("click", onClear);
   }
   // shift × day grid for one store timesheet: each person is a chip coloured by state
   function lineState(l) {
@@ -454,10 +533,15 @@
       l.store.note ? `<span class="hint">CH: ${esc(l.store.note)}</span>` : "", l.hrbp.note ? `<span class="hint">HRBP: ${esc(l.hrbp.note)}</span>` : ""].filter(Boolean).join(" ");
     let act = "";
     if (C.edit && l.kind !== "registration") act = `<button class="linkbtn" type="button" data-edit="${l.id}">${l.b2b === "pending" ? "Liền ca…" : "Sửa"}</button>`;
-    if (mode === "verify" || mode === "decide") act = `<label class="check"><input type="checkbox" data-pick="${l.id}"${pk ? " checked" : ""}> ${mode === "verify" ? "Không đồng ý" : "Từ chối"}</label>` +
-      (pk ? `<input class="input input--sm" data-picknote="${l.id}" placeholder="Lý do…" value="${esc(A.picks[l.id] || "")}" style="margin-top:4px">` : "");
+    if (mode === "verify" || mode === "decide") {
+      const v1 = mode === "verify";
+      act = `<div class="atdec" role="group" aria-label="${v1 ? "Cửa hàng xác nhận" : "HRBP quyết định"}">
+        <button class="atdec__b atdec__b--ok" type="button" data-ok="${l.id}" aria-pressed="${!pk}">✓ ${v1 ? "Đúng" : "Duyệt"}</button>
+        <button class="atdec__b atdec__b--no" type="button" data-no="${l.id}" aria-pressed="${pk}">✕ ${v1 ? "Sai" : "Trả lại"}</button></div>` +
+        (pk ? `<button class="atreason" type="button" data-reason="${l.id}" title="Sửa lý do"><span>${esc(A.picks[l.id])}</span> ✎</button>` : "");
+    }
     else if (C.late && !l.store.lateUsed && l.hrbp.status !== "pending") act = `<button class="linkbtn" type="button" data-late="${l.id}">Cập nhật lại</button>`;
-    return `<tr class="${isIssue(l) ? "is-issue" : ""}">
+    return `<tr data-line="${l.id}" class="${isIssue(l) ? "is-issue" : ""}${pk ? " is-picked" : ""}">
       <td class="l c-date">${esc(U().DOW[U().toDate(l.date).getDay()])} ${esc(dmy(l.date))}</td>
       <td class="l c-name"><b>${esc(l.name)}</b><div class="hint mono">${esc(l.msnv)}</div></td>
       <td class="l" data-l="Ca">${std}${l.place && A.batch && l.place !== A.batch.batch.label ? `<div class="hint">${esc(l.place)}</div>` : ""}</td>
@@ -468,11 +552,7 @@
       <td class="l" data-l="HRBP">${pill(HRBP_ST, l.hrbp.status)}</td><td class="l c-full c-act">${act}</td></tr>`;
   }
   function done(r, msg, view) { if (r.ok) { U().toast(msg); A.batch = null; renderBatch(view); } else U().toast(r.error, true); }
-  function reasonModal(title, intro, okLabel, onOk) {
-    const M = U().openModal(`<h2 class="modal__title">${esc(title)}</h2><p class="hint">${esc(intro)}</p><textarea class="textarea" id="rmT" rows="3"></textarea>
-      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Huỷ</button><button class="btn btn--primary" type="button" id="rmOk">${esc(okLabel)}</button></div>`);
-    M.querySelector("#rmOk").addEventListener("click", ev => { const t = M.querySelector("#rmT").value.trim(); if (!t) { U().toast("Vui lòng nhập lý do.", true); return; } onOk(t, ev.currentTarget); });
-  }
+
 
   // TA: adjust one line (times, reason, "count beyond shift"), confirm / split Liền ca
   function editLine(l, view) {
@@ -511,49 +591,39 @@
   // Store: one late update per line after HRBP decided (before the deadline)
   function lateLine(l, view) {
     if (!l) return;
-    const M = U().openModal(`<h2 class="modal__title">Cập nhật lại · ${esc(l.name)} · ${esc(dmyFull(l.date))}</h2>
-      <p class="hint">Mỗi dòng chỉ được cập nhật lại <b>1 lần</b> sau khi HRBP quyết định; dòng sẽ quay lại HRBP xem xét.</p>
-      <div class="seg" style="margin-bottom:14px"><label class="check"><input type="radio" name="lt" value="1" checked> Đồng ý</label><label class="check"><input type="radio" name="lt" value="0"> Không đồng ý</label></div>
-      <textarea class="textarea" id="ltN" rows="3" placeholder="Nội dung cập nhật…"></textarea>
-      <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Huỷ</button><button class="btn btn--primary" type="button" id="ltOk">Gửi cập nhật</button></div>`);
-    M.querySelector("#ltOk").addEventListener("click", async ev => {
-      const note = M.querySelector("#ltN").value.trim(), agree = M.querySelector("input[name=lt]:checked").value === "1";
-      if (!note) { U().toast("Vui lòng ghi nội dung.", true); return; }
-      U().busy(ev.currentTarget, true); const r = await U().api("att_late", { line: l.id, agree, note }); U().busy(ev.currentTarget, false);
+    reasonSheet({ title: "Cập nhật lại dòng", line: l, okLabel: "Gửi HRBP",
+      sub: "Mỗi dòng chỉ được cập nhật lại 1 lần sau khi HRBP quyết định; dòng sẽ quay lại HRBP xem xét.",
+      chips: ["Nhân viên có đi làm, quên chấm công", "Nhân viên không đi làm", "Sai giờ vào", "Sai giờ ra"] }, async (note, btn) => {
+      const agree = document.querySelector('#modalBody [data-agree][aria-pressed="true"]').dataset.agree === "1";
+      U().busy(btn, true); const r = await U().api("att_late", { line: l.id, agree, note }); U().busy(btn, false);
       if (r.ok) { U().closeModal(); U().toast("Đã gửi HRBP."); A.batch = null; renderBatch(view); } else U().toast(r.error, true);
     });
+    const M = document.getElementById("modalBody"), anchor = M.querySelector(".atrs__line");
+    anchor.insertAdjacentHTML("afterend", `<div class="atdec atdec--lg" role="group" aria-label="Kết quả" style="margin-top:12px">
+      <button class="atdec__b atdec__b--ok" type="button" data-agree="1" aria-pressed="true">✓ Đồng ý với dòng này</button>
+      <button class="atdec__b atdec__b--no" type="button" data-agree="0" aria-pressed="false">✕ Không đồng ý</button></div>`);
+    M.querySelectorAll("[data-agree]").forEach(x => x.addEventListener("click", () => M.querySelectorAll("[data-agree]").forEach(y => y.setAttribute("aria-pressed", y === x))));
   }
   // HRBP: warning box + accept all / reject picked lines
   async function decidePanel(view, R) {
     const box = view.querySelector("#atPrev");
+    A.previewReady = false;
     const r = await U().api("att_preview", { id: R.batch.id });
     if (!document.body.contains(box)) return;
-    if (!r.ok) { box.className = "notice notice--err"; box.textContent = r.error; return; }
-    const picked = Object.keys(A.picks).length;
-    box.style.display = "block";
-    box.innerHTML = `<b>⚠ Trước khi xác nhận — phần trả thêm so với dữ liệu máy chấm công:</b>
-      <ul class="atwarn">
-        <li><b>${r.adjusted}</b> dòng TA điều chỉnh / giờ chuẩn (Liền ca, ngày đăng ký vân tay)</li>
-        <li><b>${r.extraHours > 0 ? "+" : ""}${num(r.extraHours)}</b> giờ quy đổi · ước tính <b>${r.extraPay > 0 ? "+" : ""}${vnd(r.extraPay)}</b></li>
-        ${r.disputed ? `<li><b>${r.disputed}</b> dòng cửa hàng <b>không đồng ý</b></li>` : ""}
-        ${r.noAnswer ? `<li><b>${r.noAnswer}</b> dòng <b>cửa hàng chưa xác nhận</b></li>` : ""}
-        ${r.overCap ? `<li><b>${r.overCap}</b> người vượt giờ quy đổi tối đa của tháng</li>` : ""}
-        ${r.overThreshold ? `<li><b>${r.overThreshold}</b> người vượt ngưỡng thu nhập tháng</li>` : ""}</ul>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-        ${picked ? `<button class="btn btn--danger btn--sm" type="button" id="dcRej">Duyệt, từ chối ${picked} dòng đã chọn</button>` : `<button class="btn btn--primary btn--sm" type="button" id="dcAll">Duyệt tất cả</button>`}
-        <button class="btn btn--ghost btn--sm" type="button" id="atCancelMode2">Huỷ</button></div>
-      <div class="hint" style="margin-top:6px">Tick “Từ chối” ở dòng sai và ghi lý do: dòng đó quay về số liệu máy (giờ chưa xác nhận = 0) và trả TA xem lại.</div>`;
-    const go = async (payload, btn) => {
-      U().busy(btn, true); const x = await U().api("att_decide", { id: R.batch.id, payload }); U().busy(btn, false);
-      if (x.ok) { A.mode = null; A.picks = {}; } done(x, x.ok && x.status === "returned" ? `Đã trả TA ${x.rejected} dòng.` : "Đã xác nhận bảng công.", view);
-    };
-    const all = box.querySelector("#dcAll"); if (all) all.addEventListener("click", ev => go({ acceptAll: true }, ev.currentTarget));
-    const rej = box.querySelector("#dcRej"); if (rej) rej.addEventListener("click", ev => {
-      const rejects = Object.keys(A.picks).map(k => ({ line: Number(k), note: (A.picks[k] || "").trim() }));
-      if (rejects.some(x => !x.note)) { U().toast("Vui lòng ghi lý do cho dòng bị từ chối.", true); return; }
-      go({ rejects }, ev.currentTarget);
-    });
-    box.querySelector("#atCancelMode2").addEventListener("click", () => { A.mode = null; A.picks = {}; renderBatch(view); });
+    if (!r.ok) { box.className = "notice atn notice--err"; box.textContent = r.error; return; }
+    const tile = (n, label, tone) => `<div class="atcheck__t${tone ? " is-" + tone : ""}"><b>${n}</b><span>${label}</span></div>`;
+    const sign = x => (x > 0 ? "+" : "");
+    box.innerHTML = `<div class="atcheck__h"><b>Kiểm tra trước khi duyệt</b><span class="hint">Phần trả thêm so với dữ liệu máy chấm công</span></div>
+      <div class="atcheck__grid atwarn">
+        ${tile(r.adjusted, "dòng TA điều chỉnh / giờ chuẩn", r.adjusted ? "warn" : "")}
+        ${tile(sign(r.extraHours) + num(r.extraHours), "giờ quy đổi thêm", r.extraHours > 0 ? "warn" : "")}
+        ${tile(sign(r.extraPay) + vnd(r.extraPay), "ước tính chi thêm", r.extraPay > 0 ? "warn" : "")}
+        ${tile(r.disputed || 0, "dòng cửa hàng không đồng ý", r.disputed ? "err" : "")}
+        ${r.noAnswer ? tile(r.noAnswer, "dòng cửa hàng chưa xác nhận", "warn") : ""}
+        ${r.overCap ? tile(r.overCap, "người vượt giờ tối đa / tháng", "err") : ""}
+        ${r.overThreshold ? tile(r.overThreshold, "người vượt ngưỡng thu nhập", "err") : ""}</div>`;
+    A.previewReady = true;
+    document.querySelectorAll("#atbar #dcAll, #atbar #dcRej").forEach(x => { x.disabled = false; });
   }
 
   // ---------------------------------------------------------------- VIEW 1: per person, per month

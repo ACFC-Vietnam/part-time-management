@@ -181,7 +181,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (min-width: 960px) {
   .newreq { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr); align-items: start; }
   .newreq__side { position: sticky; top: 84px; }
-  .sumbar { display: none !important; }
+  .sumbar:not(.atbar) { display: none !important; }
 }
 .summary { padding: 16px; }
 .summary__title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 10px; }
@@ -654,4 +654,91 @@ body.has-selbar #view { padding-bottom: 90px; }
 @media (max-width: 720px) {
   .card.tablecard:has(> .atlines), .card.tablecard:has(> .atshifts) { max-height: none; overflow: visible; }
   .atshifts tfoot td { position: static; box-shadow: none; }
+}
+
+/* ---------- Phase 2 revision (22/12): wide pages, quiet scrollbars, flow + decisions ---------- */
+/* timesheet / hours / payroll pages use more of the screen so tables fit without side-scrolling */
+body.is-wide .app, body.is-wide .topbar__in { max-width: 1680px; }
+@media (min-width: 900px) { body.is-wide .app { padding-left: 28px; padding-right: 28px; } body.is-wide .topbar__in { padding-left: 28px; padding-right: 28px; } }
+body.is-wide .sumbar__in { max-width: 1680px; }
+
+/* scrollbars in table boxes stay hidden and appear only while scrolling */
+.tscroll, .tablecard { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .3s; }
+.tscroll.is-scrolling, .tablecard.is-scrolling { scrollbar-color: rgba(30,26,27,.3) transparent; }
+.tscroll::-webkit-scrollbar, .tablecard::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.tscroll::-webkit-scrollbar-track, .tablecard::-webkit-scrollbar-track, .tscroll::-webkit-scrollbar-corner, .tablecard::-webkit-scrollbar-corner { background: transparent; }
+.tscroll::-webkit-scrollbar-thumb, .tablecard::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.tscroll.is-scrolling::-webkit-scrollbar-thumb, .tablecard.is-scrolling::-webkit-scrollbar-thumb { background-color: rgba(30,26,27,.3); }
+
+/* flow stepper card */
+.atflow { padding: 14px 16px; margin-bottom: 14px; }
+.atsteps { list-style: none; margin: 0 0 12px; padding: 0; display: flex; gap: 0; }
+.atsteps li { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); position: relative; padding-right: 10px; }
+.atsteps li:not(:last-child)::after { content: ""; flex: 1 1 auto; height: 2px; background: var(--line); border-radius: 2px; min-width: 12px; }
+.atsteps li.is-done:not(:last-child)::after { background: var(--wine); opacity: .45; }
+.atsteps__dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: #F2EEEC; color: var(--muted); border: 1px solid var(--line); }
+.atsteps__t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atsteps li.is-done .atsteps__dot { background: var(--wine); border-color: var(--wine); color: #fff; }
+.atsteps li.is-now { color: var(--ink); font-weight: 600; }
+.atsteps li.is-now .atsteps__dot { background: #fff; border: 2px solid var(--wine); color: var(--wine); }
+.atsteps li.is-back .atsteps__dot { border-color: var(--err); color: var(--err); }
+.atflow__info { font-size: 13.5px; color: var(--ink-2); line-height: 1.5; padding-top: 10px; border-top: 1px solid var(--line); }
+.atflow__note { margin-top: 6px; color: #6E4200; }
+@media (max-width: 720px) {
+  .atsteps__t { display: none; }
+  .atsteps li.is-now .atsteps__t { display: inline; }
+  .atsteps li { flex: 0 1 auto; }
+  .atsteps li.is-now { flex: 1 1 auto; }
+}
+
+/* HRBP pre-check */
+.atcheck { padding: 14px 16px; margin-bottom: 14px; }
+.atcheck__h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 10px; }
+.atcheck__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0; padding: 0; }
+.atcheck__t { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #FBF9F8; }
+.atcheck__t b { display: block; font-size: 18px; line-height: 1.2; }
+.atcheck__t span { font-size: 12.5px; color: var(--muted); }
+.atcheck__t.is-warn { background: var(--warn-50); border-color: #F1DDB5; }
+.atcheck__t.is-warn b { color: #8A5300; }
+.atcheck__t.is-err { background: var(--err-50); border-color: #F3CFCB; }
+.atcheck__t.is-err b { color: var(--err); }
+
+/* per-line decision (store "Đúng / Sai", HRBP "Duyệt / Trả lại") */
+.atdec { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px; background: #fff; white-space: nowrap; }
+.atdec__b { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.atdec__b:hover { color: var(--ink); }
+.atdec__b--ok[aria-pressed="true"] { background: var(--ok-50); color: var(--ok); }
+.atdec__b--no[aria-pressed="true"] { background: var(--err); color: #fff; }
+.atdec--lg { display: flex; width: 100%; }
+.atdec--lg .atdec__b { flex: 1 1 0; padding: 9px 12px; font-size: 13.5px; }
+.atreason { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; max-width: 240px; text-align: left; border: 1px solid #F3CFCB; background: var(--err-50);
+  color: var(--err); font: inherit; font-size: 12.5px; line-height: 1.35; padding: 5px 9px; border-radius: 10px; cursor: pointer; }
+.atreason span { color: #7A1F18; }
+.atlines tr.is-picked td { background: #FFF6F5; }
+.atlines tr.is-picked td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.atlines.is-mode th:last-child { min-width: 170px; }
+
+/* reason sheet */
+.atrs__line { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #FBF9F8; font-size: 14px; }
+.atrs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.atrs__chips .chip[aria-pressed="true"] { background: var(--err-50); border-color: #F3CFCB; color: var(--err); }
+.atrs__clear { margin-right: auto; }
+
+/* bottom action bar for verify / decide */
+.atbar .sumbar__txt b { white-space: normal; }
+.atbar__no { color: var(--err); }
+.atbar__btns { display: flex; gap: 8px; flex: none; }
+@media (max-width: 720px) { .atbar__in { flex-wrap: wrap; } .atbar__btns { width: 100%; } .atbar__btns .btn { flex: 1 1 auto; } .atbar .sumbar__txt { font-size: 12.5px; } }
+.attool__legend { margin-left: auto; }
+.btn--err { background: var(--err); color: #fff; border-color: var(--err); }
+.btn--err:hover { filter: brightness(.94); }
+.atbar__hint { display: block; }
+.atbar__hint strong { color: var(--ink); font-weight: 600; }
+.atcheck__grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+body:has(#atbar) .app { padding-bottom: 190px; }
+@media (max-width: 720px) {
+  .atlines tr.is-picked { background: #FFF6F5; }
+  .atlines tr.is-picked td { background: transparent; box-shadow: none !important; }
+  .atreason { max-width: none; }
 }
