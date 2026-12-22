@@ -76,6 +76,11 @@
     m.classList.toggle("modal--wide", !!wide); m.hidden = false; document.body.style.overflow = "hidden";
     return document.getElementById("modalBody");
   }
+  // scrollbars on table boxes show only while scrolling (style.css .tscroll / .is-scrolling)
+  document.addEventListener("scroll", e => {
+    const t = e.target; if (!t || !t.classList || !(t.classList.contains("tscroll") || t.classList.contains("tablecard"))) return;
+    t.classList.add("is-scrolling"); clearTimeout(t._sbT); t._sbT = setTimeout(() => t.classList.remove("is-scrolling"), 900);
+  }, true);
   function closeModal() { document.getElementById("modal").hidden = true; document.body.style.overflow = ""; }
   document.getElementById("modal").addEventListener("click", e => { if (e.target.hasAttribute("data-close")) closeModal(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.getElementById("modal").hidden) closeModal(); });
@@ -456,6 +461,8 @@
   // ---------------------------------------------------------------- MAIN
   function renderMain() {
     const s = sess();
+    document.body.classList.remove("is-wide");
+    const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("storeChip").hidden = false; document.body.classList.add("is-auth");
     if (!isRequester()) { renderHR(); return; }
     document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : isProject() ? "Project Team" : s.brand + " · " + s.city;
@@ -1113,6 +1120,8 @@
 
   function renderHR() {
     const s = sess();
+    document.body.classList.remove("is-wide");
+    const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("chipBrand").textContent = (ROLE_LABEL[s.role] || s.role) + (s.region ? " · " + s.region : "");
     document.getElementById("chipStore").textContent = s.name;
     const tabs = hrTabs();
