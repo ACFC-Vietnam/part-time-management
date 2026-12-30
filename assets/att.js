@@ -716,32 +716,28 @@
     view.innerHTML = `
       <div class="listhead"><div><h1 class="page-title">Cài đặt lương</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adRe">↻ Làm mới</button></div>
-      <div class="seg viewseg">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
-      <div id="adBody">${D ? "" : '<div class="skeleton"></div>'}</div>`;
-    view.querySelector("#adRe").addEventListener("click", () => { A.admin = null; renderAdmin(view); });
-    view.querySelectorAll("[data-sec]").forEach(x => x.addEventListener("click", () => { A.adminSec = x.dataset.sec; renderAdmin(view); }));
+      <div class="setgrid" id="adGrid"><div class="seg setgrid__top">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
+        ${D && (A.adminSec === "settings" && (role() === "admin" || Object.keys(SETTING).some(k => (D.settings[k] || {}).edit)) || A.adminSec === "mult" && D.edit.multipliers) ? U().SAVEBAR : ""}
+        <div class="setgrid__body" id="adBody">${D ? "" : '<div class="skeleton"></div>'}</div></div>`;
+    view.querySelector("#adRe").addEventListener("click", () => { if (!U().leaveOK()) return; A.admin = null; renderAdmin(view); });
+    view.querySelectorAll("[data-sec]").forEach(x => x.addEventListener("click", () => { if (!U().leaveOK()) return; A.adminSec = x.dataset.sec; renderAdmin(view); }));
     if (!D) { loadAdmin(view); return; }
     const el = view.querySelector("#adBody"), reload = () => { A.admin = null; renderAdmin(view); };
     ({ settings: adSettings, rates: adRates, mult: adMult, cycles: adCycles, machines: adMachines, malls: adMalls })[A.adminSec](el, D, reload);
   }
   function adSettings(el, D, reload) {
-    el.innerHTML = `<div class="card tscroll tablecard"><table class="dtable atsticky admintable"><thead><tr><th class="l">Cài đặt</th><th>Giá trị</th><th class="l"></th></tr></thead><tbody>
+    el.innerHTML = `<div class="card tscroll tablecard"><table class="dtable atsticky admintable settable"><thead><tr><th class="l">Cài đặt</th><th>Giá trị</th></tr></thead><tbody>
       ${Object.keys(SETTING).map(k => { const s = D.settings[k] || {}; return `<tr><td class="l">${esc(SETTING[k][0])}</td>
-        <td>${s.edit ? `<input class="input input--sm" type="number" min="0" step="any" data-set="${k}" value="${s.value == null ? "" : s.value}" style="max-width:130px;text-align:right">` : `<b>${s.value == null ? "–" : num(s.value, 2)}</b>`} <span class="hint atunit">${esc(SETTING[k][1])}</span></td>
-        <td class="l">${s.edit ? `<button class="linkbtn" type="button" data-save="${k}">Lưu</button>` : '<span class="hint">chỉ xem</span>'}</td></tr>`; }).join("")}
+        <td>${s.edit ? `<input class="input input--sm" type="number" min="0" step="any" data-set="${k}" value="${s.value == null ? "" : s.value}" aria-label="${esc(SETTING[k][0])}">` : `<b>${s.value == null ? "–" : num(s.value, 2)}</b>`} <span class="hint atunit">${esc(SETTING[k][1])}</span></td></tr>`; }).join("")}
       </tbody></table></div>
       ${role() === "admin" ? `<div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Apps Script xuất Excel bảng lương</h3></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="adUrl" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;min-width:260px"><button class="btn btn--primary btn--sm" type="button" id="adUrlSave">Lưu</button></div>
+        <input class="input" id="adUrl" aria-label="Địa chỉ web app" placeholder="https://script.google.com/macros/s/…/exec">
         <p class="hint" style="margin:10px 0 0">Bản web app của <span class="mono">PayrollExport.gs</span>, chạy bằng tài khoản có quyền thêm file vào thư mục “C&B Export”.</p></div>` : ""}`;
-    el.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async ev => {
-      const k = b.dataset.save, v = el.querySelector(`[data-set="${k}"]`).value;
-      U().busy(ev.currentTarget, true); const r = await U().api("att_setting", { key: k, value: Number(v) }); U().busy(ev.currentTarget, false);
-      if (r.ok) { U().toast("Đã lưu."); reload(); } else U().toast(r.error, true);
-    }));
-    const us = el.querySelector("#adUrlSave"); if (us) us.addEventListener("click", async ev => {
-      U().busy(ev.currentTarget, true); const r = await U().api("export_url_save", { url: el.querySelector("#adUrl").value.trim() }); U().busy(ev.currentTarget, false);
-      if (r.ok) { U().toast("Đã lưu địa chỉ xuất Excel."); A.cycles = null; } else U().toast(r.error, true);
-    });
+    const items = [...el.querySelectorAll("[data-set]")].map(x => ({ el: x, label: SETTING[x.dataset.set][0], check: v => v.trim() === "" || Number(v) < 0 ? "nhập một số từ 0 trở lên." : "",
+      save: v => U().api("att_setting", { key: x.dataset.set, value: Number(v) }) }));
+    const url = el.querySelector("#adUrl");
+    if (url) items.push({ el: url, label: "Apps Script xuất Excel", save: async v => { const r = await U().api("export_url_save", { url: v.trim() }); if (r.ok) A.cycles = null; return r; } });
+    if (items.length) U().bindSave(document.getElementById("adGrid"), el, { items, after: reload });
   }
   function adRates(el, D, reload) {
     if (!D.rates) { el.innerHTML = `<div class="notice atn notice--info">Đơn giá chỉ hiển thị cho HRBP, Manager, C&B Lead và Admin.</div>`; return; }
@@ -782,8 +778,7 @@
     const ed = D.edit;
     el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Dùng cho giới hạn giờ quy đổi và tạm tính lương. Đêm lễ chưa đặt → tạm dùng hệ số ngày lễ.</p>
       <div class="atmult">${Object.keys(BUCKET).map(k => `<label class="field" style="margin:0"><span class="field__label">${esc(BUCKET[k])}</span>
-        <div style="display:flex;gap:6px"><input class="input" type="number" step="0.05" min="0" data-mult="${k}" value="${D.multipliers[k] == null ? "" : D.multipliers[k]}" placeholder="chưa đặt"${ed.multipliers ? "" : " disabled"}>
-        ${ed.multipliers ? `<button class="btn btn--ghost" type="button" data-msave="${k}">Lưu</button>` : ""}</div></label>`).join("")}</div></div>
+        <input class="input" type="number" step="0.05" min="0" data-mult="${k}" value="${D.multipliers[k] == null ? "" : D.multipliers[k]}" placeholder="chưa đặt"${ed.multipliers ? "" : " disabled"}></label>`).join("")}</div></div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ cố định hằng năm</h3></div>
         <table class="dtable atsticky admintable"><tbody>${D.holidaysFixed.map(h => `<tr class="${h.active ? "" : "is-off"}"><td class="l mono">${esc(h.md.slice(3) + "/" + h.md.slice(0, 2))}</td><td class="l">${esc(h.name)}</td>
           <td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hfon="${h.md}" data-on="${h.active ? 0 : 1}" data-name="${esc(h.name)}">${h.active ? "Tắt" : "Bật"}</button> · <button class="linkbtn" type="button" data-hfdel="${h.md}">Xoá</button>` : ""}</td></tr>`).join("")}</tbody></table>
@@ -791,9 +786,10 @@
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ theo năm (Tết, Giỗ Tổ, ngày nghỉ bù…)</h3></div>
         <table class="dtable atsticky admintable"><tbody>${D.holidaysDated.map(h => `<tr><td class="l">${esc(dmyFull(h.d))}</td><td class="l">${esc(h.name)}</td><td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hddel="${h.d}">Xoá</button>` : ""}</td></tr>`).join("") || `<tr><td class="l hint">Chưa có.</td></tr>`}</tbody></table>
         ${ed.holidays ? `<div class="atform"><input class="input" type="date" id="hdD"><input class="input" id="hdN" placeholder="Tên (VD: Tết Nguyên Đán)"><button class="btn btn--ghost" type="button" id="hdAdd">+ Thêm</button></div>` : ""}</div>`;
-    const call = async (action, payload, btn, msg) => { U().busy(btn, true); const r = await U().api(action, payload); U().busy(btn, false); if (r.ok) { U().toast(msg); reload(); } else U().toast(r.error, true); };
-    el.querySelectorAll("[data-msave]").forEach(b => b.addEventListener("click", ev => { const v = el.querySelector(`[data-mult="${b.dataset.msave}"]`).value;
-      call("pay_mult", { bucket: b.dataset.msave, factor: v === "" ? null : Number(v) }, ev.currentTarget, "Đã lưu hệ số. Bảng công chưa chốt được tính lại."); }));
+    const call = async (action, payload, btn, msg) => { if (!U().leaveOK()) return; U().busy(btn, true); const r = await U().api(action, payload); U().busy(btn, false); if (r.ok) { U().toast(msg); reload(); } else U().toast(r.error, true); };
+    if (ed.multipliers) U().bindSave(document.getElementById("adGrid"), el, { done: "Đã lưu hệ số. Bảng công chưa chốt được tính lại.", after: reload,
+      items: [...el.querySelectorAll("[data-mult]")].map(x => ({ el: x, label: BUCKET[x.dataset.mult], check: v => x.validity.badInput || Number(v) < 0 ? "nhập một số từ 0 trở lên." : "",
+        save: v => U().api("pay_mult", { bucket: x.dataset.mult, factor: v === "" ? null : Number(v) }) })) });
     el.querySelectorAll("[data-hfon]").forEach(b => b.addEventListener("click", ev => call("pay_holiday", { payload: { kind: "fixed", md: b.dataset.hfon, name: b.dataset.name, active: b.dataset.on === "1" } }, ev.currentTarget, "Đã lưu.")));
     el.querySelectorAll("[data-hfdel]").forEach(b => b.addEventListener("click", ev => { if (confirm("Xoá ngày lễ này?")) call("pay_holiday", { payload: { kind: "fixed", md: b.dataset.hfdel, delete: true } }, ev.currentTarget, "Đã xoá."); }));
     el.querySelectorAll("[data-hddel]").forEach(b => b.addEventListener("click", ev => { if (confirm("Xoá ngày lễ này?")) call("pay_holiday", { payload: { kind: "dated", d: b.dataset.hddel, delete: true } }, ev.currentTarget, "Đã xoá."); }));
@@ -925,5 +921,5 @@
     }));
   }
 
-  window.PTR_ATT = { render, openBatch, dashCard };
+  window.PTR_ATT = { render, openBatch, dashCard, loadXlsx };
 })();

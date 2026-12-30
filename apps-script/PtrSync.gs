@@ -26,7 +26,7 @@ const PTR = {
     statuses: ["Processing"],                                   // which Hiring's Status values count as "đang tuyển"
     required: { status: "Hiring's Status", store: "Store Name", position: "Position Title" },
     optional: { reqId: "Req ID", brand: "Brand", region: "Region", level: "Job Level", type: "Type of Hiring", reqDate: "Req Date",
-      open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to" } },
+      open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to", onboard: "Onboarding Date" } },
   RRT_FROM: "2026-12-01",                                       // first shift date taken from the RRT
   RRT_UNTIL: "2027-01-01",                                      // last day of the hourly RRT sync; after it the site is the only source
   TZ: "Asia/Ho_Chi_Minh",
@@ -200,6 +200,15 @@ function syncFullTime() {
       pic: txt(r, "pic") || txt(r, "reassign") || txt(r, "first") || null });
   });
   const res = sb_("post", "/rest/v1/rpc/pt_ft_replace", { rows });
+  // new hires for the headcount page: counts per store, position and date only, never a name
+  const KIND = { "onboarded": "done", "transfer": "done", "accept offer": "accept" }, day = n => Utilities.formatDate(new Date(Date.now() + n * 864e5), PTR.TZ, "yyyy-MM-dd"), hired = [];
+  data.forEach(r => {
+    const kind = KIND[norm_(r[ix.status])], store = txt(r, "store"); if (!kind || !store || ix.onboard < 0) return;
+    const on = ftDate_(r[ix.onboard]);
+    if (kind === "done" ? !on || on < day(-120) : on && on < day(-45)) return;      // no date or too old: can't be placed after the C&B file
+    hired.push({ store, position: txt(r, "position"), kind, on_date: on });
+  });
+  sb_("post", "/rest/v1/rpc/pt_hc_hired_replace", { rows: hired });
   const miss = res.unmatched || [];
   return res.rows + " FT đang tuyển · " + res.matched + " khớp cửa hàng" + (miss.length ? " · không khớp: " + miss.slice(0, 8).join(", ") + (miss.length > 8 ? "…" : "") : "");
 }

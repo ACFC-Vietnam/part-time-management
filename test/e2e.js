@@ -24,7 +24,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   async function tab(k) {
     await page.waitForSelector("body.has-nav:not(.is-typing)");
     const at = () => page.locator(`[data-tatab="${k}"], [data-tab="${k}"]`).filter({ visible: true });
-    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : "req"}"]`).filter({ visible: true }).click();
+    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : ["dash", "headcount"].includes(k) ? "dash" : "req"}"]`).filter({ visible: true }).click();
     await at().first().click();
   }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); }
@@ -219,9 +219,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rBrand", "OFFICE"); await page.selectOption("#rRegion", "South");
   ok(await page.locator("#rType").isDisabled(), "OFFICE picks its own request types"); await page.click("#rAdd"); await page.waitForTimeout(900);
   const offRows = await page.locator(".admintable tbody tr", { hasText: "OFFICE" }).allInnerTexts(); ok(offRows.length === 3 && ["Audit", "Marketing", "Sale Project"].every(x => offRows.join().includes(x)), "OFFICE = Audit + Marketing + Sale Project rows"); await snap("admin-office");
-  await tab("admin:mkt"); await page.waitForSelector("#mkSave"); await snap("admin-mkt");
+  await tab("admin:mkt"); await page.waitForSelector("[data-saveall]"); await snap("admin-mkt");
   ok(/2 người: /.test(await page.locator("#mkRows").innerText()) && (await page.locator("#mkRows").innerText()).includes("Chưa có người"), "groups list their people");
-  await page.click("#mkAdd"); await page.locator('.mkrow [data-k="name"]').last().fill("Marketing – Nhóm 3"); await page.locator('.mkrow [data-k="brands"]').last().fill("NIK"); await page.click("#mkSave"); await page.waitForTimeout(700);
+  await page.click("#mkAdd"); await page.locator('.mkrow [data-k="name"]').last().fill("Marketing – Nhóm 3"); await page.locator('.mkrow [data-k="brands"]').last().fill("NIK"); await page.click("[data-saveall]"); await page.waitForTimeout(700);
   ok((await page.locator(".mkrow").count()) === 3 && (await toastText()).includes("Đã lưu nhóm"), "new Marketing group saved without an account");
   await tab("admin:users"); await page.click("#uNew"); await page.selectOption("#fR", "cb"); await page.fill("#fU", "new.cb@acfc.com.vn"); await page.fill("#fN", "New CB"); await page.click("#fOk"); await page.waitForTimeout(700); ok((await text()).includes("new.cb@acfc.com.vn"), "admin created a C&B account");
   await tab("admin:users"); await page.click("#uNew"); await page.selectOption("#fR", "requester"); await page.selectOption("#fK", "marketing");
@@ -231,6 +231,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await page.locator('[data-sec="events"]').count()) === 0 && (await page.locator('[data-navgroup="req"]').count()) === 2, "Sale Project is in the request group, not Admin");
   await tab("admin:reasons"); await page.waitForSelector(".admintable"); await snap("admin-reasons");
   await tab("admin:settings"); await page.waitForSelector("[data-set]"); await snap("admin-settings");
+  ok((await page.locator("[data-saveall]").count()) === 1 && await page.locator("[data-saveall]").isDisabled(), "admin settings: one Save button, off with no changes");
   await tab("admin:sync"); await page.waitForSelector(".admintable"); await snap("admin-sync");
   // bulk import: one TA Lead + one TA with coverage, one bad row first
   await tab("admin:users"); await page.waitForSelector("#uBulk"); await page.click("#uBulk");

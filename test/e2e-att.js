@@ -16,6 +16,7 @@ async function seed() {
     public.machines, public.scan_uploads, public.att_batches, public.att_exports restart identity cascade; delete from auth.users; delete from public.holidays_dated;`);
   await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0019_pay_rules.sql", "utf8"));
   await db.query(`update public.settings set value = '90' where key = 'max_hours_month'`);
+  await db.query(`update public.settings set value = case key when 'att_merge_min' then '3'::jsonb else '2'::jsonb end where key in ('att_merge_min','att_store_days')`);
   await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, mall_name) values
     ('OWNDAYS SAIGON CENTER HCM','ODS','OWNDAYS','Hồ Chí Minh','South','SGCMAL','SAIGON CENTRE'),
     ('NIKE SAIGON CENTER HCM','NIK','NIKE','Hồ Chí Minh','South',null,'SAIGON CENTRE'),
@@ -83,7 +84,7 @@ function machineCsv() {
   async function tabKey(k) {
     await page.waitForSelector("body.has-nav:not(.is-typing)");
     const at = () => page.locator(`[data-tatab="${k}"], [data-tab="${k}"]`).filter({ visible: true });
-    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : "req"}"]`).filter({ visible: true }).click();
+    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : ["dash", "headcount"].includes(k) ? "dash" : "req"}"]`).filter({ visible: true }).click();
     await at().first().click();
   }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); await page.evaluate(() => localStorage.clear()); await page.goto(BASE); await page.waitForSelector(".login"); }
@@ -207,7 +208,7 @@ function machineCsv() {
   console.log("• C&B, Admin");
   await loginHR("cb@acfc.com.vn");
   const tabs = await page.locator(".nav__item").filter({ visible: true }).allInnerTexts();
-  ok(tabs.length === 4 && tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
+  ok(tabs.length === 5 && tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
   await tab("Chấm công"); await page.click("[data-period]"); await page.waitForSelector(".atbatches");
   ok((await page.locator(".atbatches tbody tr").count()) === 1, "C&B sees only the confirmed timesheet");
   await tab("Bảng lương"); await page.click("[data-export]"); await page.waitForSelector("#exGo");
@@ -217,7 +218,25 @@ function machineCsv() {
   await logout();
   await loginHR("admin@acfc.com.vn"); await tab("Cài đặt lương"); await page.waitForSelector("[data-sec]");
   for (const s of ["settings", "rates", "mult", "cycles", "machines", "malls"]) { await page.click(`[data-sec="${s}"]`); await page.waitForTimeout(250); await snap("admin-" + s); }
-  await page.click('[data-sec="rates"]'); ok(/28\.000 đ/.test(await app()) && /Quảng Ninh/.test(await app()), "rates table shows default 28K and QNI 30K");
+  const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" }); await db.connect();
+  // one Save button: off until something changes, back off when the edit is undone, saves every change at once
+  const phone = device === "phone", SB = "[data-saveall]", off = () => page.locator(SB).isDisabled();
+  await page.click('[data-sec="settings"]'); await page.waitForSelector(SB);
+  ok((await page.locator("[data-save]").count()) === 0 && await off(), "settings: one Save button, off with no changes");
+  await page.fill('[data-set="att_merge_min"]', "4"); ok(!(await off()), "settings: an edit turns Save on");
+  await page.fill('[data-set="att_merge_min"]', "3"); ok(await off(), "settings: undoing the edit turns it off");
+  await page.fill('[data-set="att_merge_min"]', ""); await page.click(SB); ok(/nhập một số/.test(await waitToast(/nhập một số/)), "settings: an empty value is refused");
+  await page.fill('[data-set="att_merge_min"]', "4"); await page.fill('[data-set="att_store_days"]', "5"); await snap("admin-settings-edited");
+  { const b = await page.locator(SB).boundingBox(), v = page.viewportSize(), n = await page.locator(".botnav").boundingBox().catch(() => null), s = await page.locator('[data-sec="settings"]').boundingBox();
+    ok(phone ? b.y + b.height <= (n ? n.y : v.height) : Math.abs((b.y + b.height / 2) - (s.y + s.height / 2)) < 12, phone ? "settings: Save stays above the menu" : "settings: Save is on the tab line", [b, n, s]); }
+  ok(await page.evaluate(() => { const t = document.querySelector(".settable").closest(".tscroll"); return t.scrollWidth <= t.clientWidth + 1; }), "settings: table fits without sideways scrolling");
+  await page.click(SB); await page.waitForFunction(() => { const b = document.querySelector("[data-saveall]"); return b && b.disabled && !b.querySelector(".spinner") && document.querySelector('[data-set="att_store_days"]').value === "5"; });
+  ok((await db.query("select count(*)::int n from public.settings where (key,value::text) in (('att_merge_min','4'),('att_store_days','5'))")).rows[0].n === 2, "settings: both changes saved together");
+  await db.query("update public.settings set value = case key when 'att_merge_min' then '3'::jsonb else '2'::jsonb end where key in ('att_merge_min','att_store_days')"); await db.end();
+  await page.click('[data-sec="mult"]'); await page.waitForSelector("[data-mult]"); ok((await page.locator("[data-msave]").count()) === 0 && await off(), "multipliers: one Save button, off with no changes");
+  await page.locator("[data-mult]").nth(1).fill("1.55"); await page.click(SB); ok(/Đã lưu hệ số/.test(await waitToast(/Đã lưu hệ số/)), "multipliers saved");
+  await page.waitForTimeout(500); await page.locator("[data-mult]").nth(1).fill("1.5"); await page.click(SB); await page.waitForTimeout(700);
+  await page.click('[data-sec="rates"]'); ok((await page.locator(SB).count()) === 0, "no Save button where rows open their own form"); ok(/28\.000 đ/.test(await app()) && /Quảng Ninh/.test(await app()), "rates table shows default 28K and QNI 30K");
   await page.click('[data-sec="mult"]'); await page.fill("#hdD", "2027-02-06"); await page.fill("#hdN", "Tết Nguyên Đán"); await page.click("#hdAdd");
   ok(/Đã thêm/.test(await waitToast(/Đã thêm/)), "admin adds a dated holiday");
   await page.click('[data-sec="machines"]'); ok(/HCM Owndays Saigon Center/.test(await app()), "machines list");
