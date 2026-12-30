@@ -155,17 +155,14 @@ function machineCsv() {
   await tab("Việc cần làm"); await page.waitForSelector("[data-batch]"); ok(/Kiểm tra bảng công/.test(await app()), "store: the timesheet is a To-do"); await snap("store-todo");
   await tab("Bảng công"); await page.waitForSelector("[data-period]"); await snap("store-periods");
   await tab("Việc cần làm"); await page.click("[data-batch]"); await page.waitForSelector(".atlines");
-  t = await app(); ok(!/Tạm tính/.test(t) && /Nhờ TA/.test(t), "store sees its timesheet without pay");
+  t = await app(); ok(!/Tạm tính/.test(t) && /Sửa giờ/.test(t), "store sees its timesheet without pay");
   ok(/Cửa hàng/.test(await page.locator(".atsteps li.is-now").innerText()), "flow stepper shows the store step");
   if (device !== "phone") { const w = await page.evaluate(() => document.querySelector(".app").getBoundingClientRect().width); ok(w > 1100, "timesheet page uses the wide layout", w); }
   await page.waitForSelector("#atbar #atVerify"); ok(/còn thiếu giờ/.test(await page.locator("#atbar").innerText()), "bar warns about lines without In / Out"); await snap("store-lines");
   await page.click('tr:has-text("02/12") >> nth=0 >> [data-edit]'); await page.waitForSelector("#edSave"); ok((await page.locator("#edB2bOk").count()) === 0, "store has no Liền ca buttons");
   await page.fill("#edOutT", "12:00"); await page.fill("#edR", "Quên quẹt ra"); await snap("store-edit"); await page.click("#edSave");
   ok(/Đã lưu/.test(await waitToast(/Đã lưu/)), "store corrects a missing Out"); await page.waitForSelector(".atadj");
-  await page.locator('tr:has-text("12/12") [data-flag]').click(); await page.waitForSelector("#rmT"); await page.click('[data-q="Không nhớ chính xác giờ"]');
-  ok(/Không nhớ/.test(await page.inputValue("#rmT")), "reason chip fills the reason box"); await snap("store-reason-sheet");
-  await page.click("#rmOk"); await page.waitForSelector('[data-flag].is-on');
-  ok(/1 đã sửa · 1 nhờ TA/.test(await page.locator("#atbar").innerText()), "bottom bar counts the change and the flag", await page.locator("#atbar").innerText());
+  ok(/1 đã sửa/.test(await page.locator("#atbar").innerText()) && (await page.locator("[data-flag]").count()) === 0 && !/Nhờ TA/.test(await app()), "bottom bar counts the change; no Nhờ TA", await page.locator("#atbar").innerText());
   // a refresh stays on the same timesheet
   await page.reload(); await page.waitForSelector(".atlines", { timeout: 15000 }); ok(await page.locator("#atbar #atVerify").isVisible() && /OWNDAYS/.test(await app()), "refresh stays on the open timesheet");
   await page.click("#atVerify"); await page.waitForSelector("#atVerifyOk"); await snap("store-confirm");
@@ -194,7 +191,7 @@ function machineCsv() {
   await loginHR("hrbp@acfc.com.vn"); await tab("Chấm công"); await page.click("[data-period]"); await page.click('.atbatches tr:has-text("OWNDAYS")');
   await page.waitForSelector("#atDecideGo"); await page.click("#atDecideGo"); await page.waitForSelector(".atwarn", { timeout: 15000 });
   t = await page.locator("#atPrev").innerText();
-  ok(/dòng đã điều chỉnh/.test(t) && /nhờ TA xem/.test(t), "HRBP pre-check (adjusted lines, disputes)", t.slice(0, 200));
+  ok(/dòng đã điều chỉnh/.test(t), "HRBP pre-check (adjusted lines)", t.slice(0, 200));
   await page.waitForSelector("#atbar #dcAll:not([disabled])");
   await page.locator('tr:has-text("12/12") [data-no]').click(); await page.waitForSelector("#rmT");
   await page.click('[data-q="Cần cửa hàng xác nhận lại"]'); await page.click("#rmOk"); await page.waitForSelector("#atbar #dcRej");

@@ -3,7 +3,7 @@
 -- Status:  with_store = with the store · store_done = with TA · returned = HRBP gave it back to TA · submitted = with HRBP · confirmed
 --   * An upload hands every new timesheet to its store at once (2 days, never past the pay cycle's store deadline). A timesheet nobody can
 --     verify (unknown machine, store without an account, deadline already gone) starts at TA.
---   * Store changes need a reason; when it doesn't know the time it flags the line for TA. All other lines count as agreed.
+--   * Store changes need a reason. All other lines count as agreed.
 --   * Store late: TA may take over; unanswered lines are marked "Cửa hàng chưa xác nhận" (no_answer).
 --   * att_lines.adj_* = the figures that count now; adj_role says who set them; adj_log keeps every change (store, TA, cleared, rejected).
 
@@ -158,7 +158,7 @@ begin
 end $$;
 
 -- ================================================================ store or TA: change one line
--- p = {line, in: "YYYY-MM-DDTHH:MI" | null, out, reason, override: bool, clear: bool, b2b: "confirm" | "split" (TA only), flag: note | "" (store only)}
+-- p = {line, in: "YYYY-MM-DDTHH:MI" | null, out, reason, override: bool, clear: bool, b2b: "confirm" | "split" (TA only)}
 
 create or replace function public.pt_att_line_save(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -172,7 +172,7 @@ begin
   if not st and b.status not in ('store_done','returned') then perform private.fail('Bảng công đang ở bước khác, chưa chỉnh được.'); end if;
 
   if p->>'b2b' in ('confirm','split') then
-    if st then perform private.fail('TA xác nhận Liền ca. Nếu giờ chưa đúng, vui lòng sửa giờ hoặc nhờ TA kiểm tra.'); end if;
+    if st then perform private.fail('TA xác nhận Liền ca. Nếu giờ chưa đúng, vui lòng sửa giờ.'); end if;
     if p->>'b2b' = 'confirm' then
       update public.att_lines set b2b_state = 'confirmed' where id = l.id and b2b_state is not null;
     else
@@ -181,10 +181,6 @@ begin
         scan_out = case when out_src = 'b2b' then null else scan_out end, out_src = case when out_src = 'b2b' then null else out_src end
        where id = l.id and b2b_state is not null;
     end if;
-  elsif p ? 'flag' then
-    if not st then perform private.fail('Chỉ cửa hàng mới nhờ TA kiểm tra.'); end if;
-    update public.att_lines set store_status = case when btrim(coalesce(p->>'flag','')) = '' then 'pending' else 'disputed' end,
-           store_note = nullif(left(btrim(coalesce(p->>'flag','')), 300), ''), store_by_name = me.display_name, store_at = now() where id = l.id;
   elsif coalesce((p->>'clear')::boolean, false) then
     update public.att_lines set adj_in = null, adj_out = null, adj_reason = null, adj_by_name = null, adj_at = null, adj_role = null, override_actual = false,
            hrbp_status = case when hrbp_status = 'rejected' then 'pending' else hrbp_status end where id = l.id returning * into l;
@@ -211,28 +207,22 @@ begin
 end $$;
 
 -- ================================================================ store → TA
--- Every line counts as agreed except the flagged ones (saved line by line, or passed here as [{line, note}]).
+-- Every line counts as agreed, with the store's own changes. (disputes is no longer used: Luan removed "Nhờ TA" on 30/12; kept so the signature stays.)
 create or replace function public.pt_att_verify(batch bigint, disputes jsonb default '[]') returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me public.profiles := private.me(); b public.att_batches; d jsonb; n_disp int; n_adj int;
+declare me public.profiles := private.me(); b public.att_batches; n_adj int;
 begin
   select * into b from public.att_batches where id = batch for update;
   if b.id is null or me.role <> 'requester' or not private.att_can_see(b) then perform private.fail('Bạn không có quyền xác nhận bảng công này.'); end if;
   if b.status <> 'with_store' then perform private.fail('Bảng công không ở bước cửa hàng xác nhận.'); end if;
   if not private.att_open_for_store(b) then perform private.fail('Đã quá hạn xác nhận của kỳ này. TA và HRBP sẽ quyết định.'); end if;
-  for d in select value from jsonb_array_elements(coalesce(disputes, '[]')) loop
-    if btrim(coalesce(d->>'note','')) = '' then perform private.fail('Vui lòng ghi rõ lý do cho dòng cần TA kiểm tra.'); end if;
-    update public.att_lines set store_status = 'disputed', store_note = left(btrim(d->>'note'), 300) where id = (d->>'line')::bigint and batch_id = b.id;
-  end loop;
-  update public.att_lines set store_status = case when store_status = 'disputed' then 'disputed' else 'ok' end,
-         store_note = case when store_status = 'disputed' then store_note end, store_by_name = me.display_name, store_at = now() where batch_id = b.id;
-  select count(*) filter (where store_status = 'disputed'), count(*) filter (where adj_role = 'store') into n_disp, n_adj from public.att_lines where batch_id = b.id;
+  update public.att_lines set store_status = 'ok', store_note = null, store_by_name = me.display_name, store_at = now() where batch_id = b.id;
+  select count(*) into n_adj from public.att_lines where batch_id = b.id and adj_role = 'store';
   update public.att_batches set status = 'store_done', store_at = now(), store_by_name = me.display_name, updated_at = now() where id = b.id;
-  perform private.log(null, 'att_verified', format('%s xác nhận bảng công %s · %s%s%s', me.display_name, b.label, private.att_period_label(b.month, b.half),
-            case when n_adj > 0 then format(' · đã sửa %s dòng', n_adj) else '' end,
-            case when n_disp > 0 then format(' · nhờ TA kiểm tra %s dòng', n_disp) when n_adj = 0 then ' · đồng ý tất cả' else '' end),
-          jsonb_build_object('batch', b.id, 'disputed', n_disp, 'adjusted', n_adj), private.att_tas(b));
-  return jsonb_build_object('ok', true, 'disputed', n_disp, 'adjusted', n_adj);
+  perform private.log(null, 'att_verified', format('%s xác nhận bảng công %s · %s%s', me.display_name, b.label, private.att_period_label(b.month, b.half),
+            case when n_adj > 0 then format(' · đã sửa %s dòng', n_adj) else ' · đồng ý tất cả' end),
+          jsonb_build_object('batch', b.id, 'adjusted', n_adj), private.att_tas(b));
+  return jsonb_build_object('ok', true, 'adjusted', n_adj);
 end $$;
 
 -- ================================================================ TA → store (again), or TA takes over from a late store

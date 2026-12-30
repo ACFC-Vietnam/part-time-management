@@ -19,7 +19,7 @@
     b2b: ["Liền ca", "info"], registration: ["Ngày đăng ký vân tay", "info"],
     late_in: ["Vào trễ", ""], early_out: ["Về sớm", ""], outside_scans: ["Có quẹt ngoài ca", ""], extra_scans: ["Quẹt thừa", ""] };
   const ISSUE_FLAGS = ["no_scan", "missing_in", "missing_out", "wrong_location", "over_end", "no_shift", "unknown_person", "registration"];
-  const STORE_ST = { pending: ["Chờ", ""], ok: ["Đồng ý", "ok"], disputed: ["Nhờ TA xem", "err"], no_answer: ["Chưa xác nhận", "warn"] };
+  const STORE_ST = { pending: ["Chờ", ""], ok: ["Đồng ý", "ok"], disputed: ["Không đồng ý", "err"], no_answer: ["Chưa xác nhận", "warn"] };
   const HRBP_ST = { pending: ["Chờ", ""], accepted: ["Đã duyệt", "ok"], rejected: ["Từ chối", "err"] };
   const POS_LABEL = p => p === "store" ? "Cửa hàng" : p === "audit" ? "Audit" : p === "marketing" ? "Event Staff (Marketing)" : p.indexOf("sp:") === 0 ? "Sale Project · " + p.slice(3) : p;
   const BUCKET = { reg_day: "Ngày thường – ngày (06–22)", reg_night: "Ngày thường – đêm (22–06)", hol_day: "Ngày lễ – ngày", hol_night: "Ngày lễ – đêm" };
@@ -288,11 +288,11 @@
         <select class="select" id="atS" style="max-width:260px"><option value="">Mọi trạng thái</option>${Object.keys(STATUS).map(k => `<option value="${k}"${F.status === k ? " selected" : ""}>${esc(STATUS[k][0])}</option>`).join("")}<option value="ta"${F.status === "ta" ? " selected" : ""}>Cần TA xử lý (gồm HRBP trả lại)</option><option value="overdue"${F.status === "overdue" ? " selected" : ""}>Cửa hàng quá hạn</option></select>
         <label class="check"><input type="checkbox" id="atI"${F.issues ? " checked" : ""}> ${A.listView === "shift" ? "Chỉ ca còn thiếu" : "Chỉ bảng có dòng cần xem"}</label></div>
       ${A.listView === "shift" ? shiftTable(F) : !B ? `<div class="skeleton"></div>` : !list.length ? `<div class="card empty"><div>Không có bảng công phù hợp.</div></div>` : `
-      <div class="card tscroll tablecard"><table class="dtable atsticky atbatches"><thead><tr><th class="l">Cửa hàng / đơn vị</th><th class="l">Trạng thái</th><th>Dòng</th><th>Cần xem</th><th>Liền ca chờ</th><th>Cửa hàng sửa</th><th>Nhờ TA xem</th><th>Giờ quy đổi</th><th class="l">Hạn cửa hàng</th></tr></thead>
+      <div class="card tscroll tablecard"><table class="dtable atsticky atbatches"><thead><tr><th class="l">Cửa hàng / đơn vị</th><th class="l">Trạng thái</th><th>Dòng</th><th>Cần xem</th><th>Liền ca chờ</th><th>Cửa hàng sửa</th><th>Giờ quy đổi</th><th class="l">Hạn cửa hàng</th></tr></thead>
         <tbody>${list.map(b => `<tr data-batch="${b.id}" class="atrow">
           <td class="l"><b>${esc(b.label)}</b><div class="hint">${b.people} người${b.canEdit ? " · bạn phụ trách" : ""}</div></td>
           <td class="l">${badge(b.status)}${b.overdue ? ` <span class="tag tag--warn">quá hạn</span>` : ""}${b.status === "with_store" && b.backAt ? ' <span class="tag">TA trả lại</span>' : ""}${b.noAnswer ? ' <span class="tag tag--warn">Cửa hàng chưa xác nhận</span>' : ""}</td>
-          <td>${b.lines}</td><td>${b.issues ? `<b style="color:var(--err)">${b.issues}</b>` : "–"}</td><td>${b.b2bPending || "–"}</td><td>${b.storeAdjusted || "–"}</td><td>${b.disputed || "–"}</td>
+          <td>${b.lines}</td><td>${b.issues ? `<b style="color:var(--err)">${b.issues}</b>` : "–"}</td><td>${b.b2bPending || "–"}</td><td>${b.storeAdjusted || "–"}</td>
           <td>${num(b.conv)}</td><td class="l">${b.status === "with_store" && b.dueAt ? esc(tsLocal(b.dueAt)) : "–"}</td></tr>`).join("")}</tbody></table></div>`}`;
     view.querySelector("#atBack").addEventListener("click", () => { A.route = "periods"; A.periods = null; renderPeriods(view); });
     view.querySelector("#atRe").addEventListener("click", () => { A.batches = null; A.shiftRows = null; renderBatches(view); });
@@ -366,7 +366,7 @@
       b.status === "returned" ? `HRBP trả lại ${b.rejected} dòng. TA sửa rồi gửi lại, hoặc trả lại cửa hàng.` :
       b.status === "submitted" ? `TA đã gửi HRBP${b.submittedBy ? " (" + esc(b.submittedBy) + ", " + esc(tsLocal(b.submittedAt)) + ")" : ""}. HRBP kiểm tra lần cuối.` :
       b.status === "confirmed" ? `HRBP đã chốt${b.decidedBy ? " (" + esc(b.decidedBy) + ", " + esc(tsLocal(b.decidedAt)) + ")" : ""}. C&B xuất file từ Bảng lương.${C.late ? ` Cửa hàng còn được cập nhật lại mỗi dòng <b>1 lần</b> đến ${esc(deadline)}.` : ""}` :
-      `${b.noAnswer ? "Cửa hàng chưa xác nhận đúng hạn." : b.storeAt ? `Cửa hàng đã xác nhận${b.storeBy ? " (" + esc(b.storeBy) + ", " + esc(tsLocal(b.storeAt)) + ")" : ""}${b.storeAdjusted ? ` · sửa <b>${b.storeAdjusted}</b> dòng` : ""}${b.disputed ? ` · nhờ TA xem <b>${b.disputed}</b> dòng` : ""}.` : "Chưa có xác nhận của cửa hàng."}${R.noStore && hrRole() ? " Chưa có tài khoản cửa hàng để xác nhận bảng công này." : ""} ${store ? "TA đang kiểm tra." : "TA kiểm tra, sửa rồi gửi HRBP, hoặc trả lại cửa hàng."}`;
+      `${b.noAnswer ? "Cửa hàng chưa xác nhận đúng hạn." : b.storeAt ? `Cửa hàng đã xác nhận${b.storeBy ? " (" + esc(b.storeBy) + ", " + esc(tsLocal(b.storeAt)) + ")" : ""}${b.storeAdjusted ? ` · sửa <b>${b.storeAdjusted}</b> dòng` : ""}.` : "Chưa có xác nhận của cửa hàng."}${R.noStore && hrRole() ? " Chưa có tài khoản cửa hàng để xác nhận bảng công này." : ""} ${store ? "TA đang kiểm tra." : "TA kiểm tra, sửa rồi gửi HRBP, hoặc trả lại cửa hàng."}`;
     const actions = [];
     if (C.sendBack) actions.push(`<button class="btn btn--ghost btn--sm" type="button" id="atBackGo">↩ Trả lại cửa hàng</button>`);
     if (C.submit) actions.push(`<button class="btn btn--primary btn--sm" type="button" id="atSubmit">Gửi HRBP →</button>`);
@@ -410,7 +410,6 @@
       const x = ev.target.closest("button"); if (!x || !tbl.contains(x)) return;
       const d = x.dataset;
       if (d.edit) editLine(findLine(d.edit), view);
-      else if (d.flag) flagLine(findLine(d.flag), view);
       else if (d.hist) lineInfo(findLine(d.hist));
       else if (d.late) lateLine(findLine(d.late), view);
       else if (d.ok) { delete A.picks[d.ok]; refreshLine(view, R, findLine(d.ok)); }
@@ -473,16 +472,16 @@
   // the store's bar: what will be sent to TA
   function storeBar(view, R) {
     dropBar();
-    const L = R.lines, fx = L.filter(l => l.adjRole === "store").length, ask = L.filter(l => l.store.status === "disputed").length;
-    const miss = L.filter(l => noTime(l) && l.store.status !== "disputed");
+    const L = R.lines, fx = L.filter(l => l.adjRole === "store").length;
+    const miss = L.filter(noTime);
     const el = document.createElement("div"); el.id = "atbar"; el.className = "sumbar atbar";
-    el.innerHTML = `<div class="sumbar__in atbar__in"><div class="sumbar__txt"><b>${L.length} dòng · ${fx} đã sửa · ${ask} nhờ TA xem</b>
+    el.innerHTML = `<div class="sumbar__in atbar__in"><div class="sumbar__txt"><b>${L.length} dòng · ${fx} đã sửa</b>
         <span class="atbar__hint">${miss.length ? `<span class="atbar__no">${miss.length} dòng còn thiếu giờ vào / ra</span>` : "Dòng không sửa được xem là đúng."}</span></div>
       <div class="atbar__btns"><button class="btn btn--primary" type="button" id="atVerify">Xác nhận & gửi TA</button></div></div>`;
     document.body.appendChild(el);
     el.querySelector("#atVerify").addEventListener("click", () => {
       const M = U().openModal(`<h2 class="modal__title">Xác nhận bảng công kỳ ${esc(R.batch.period)}?</h2>
-        <p style="margin:0 0 10px"><b>${L.length - fx - ask}</b> dòng đúng · <b>${fx}</b> dòng đã sửa · <b>${ask}</b> dòng nhờ TA xem</p>
+        <p style="margin:0 0 10px"><b>${L.length - fx}</b> dòng đúng · <b>${fx}</b> dòng đã sửa</p>
         ${miss.length ? `<div class="notice atn notice--warn" style="display:block;margin-bottom:10px"><b>${miss.length} dòng thiếu giờ vào / ra sẽ được tính 0 giờ:</b><br>${miss.slice(0, 6).map(l => `${esc(dmy(l.date))} · ${esc(l.name)}`).join("<br>")}${miss.length > 6 ? `<br>… và ${miss.length - 6} dòng khác` : ""}</div>` : ""}
         <p class="hint" style="margin:0">Sau khi gửi, cửa hàng không sửa được nữa trừ khi TA trả lại.</p>
         <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Xem lại</button><button class="btn btn--primary" type="button" id="atVerifyOk">Xác nhận & gửi TA</button></div>`);
@@ -490,15 +489,6 @@
         U().busy(ev.currentTarget, true, "Đang gửi…"); const r = await U().api("att_verify", { id: R.batch.id }); U().busy(ev.currentTarget, false);
         if (r.ok) { U().closeModal(); dropBar(); } done(r, "Đã xác nhận bảng công, TA sẽ kiểm tra.", view); });
     });
-  }
-  // the store can't tell the right time: ask TA to look (saved at once, can be undone)
-  function flagLine(l, view) {
-    if (!l) return;
-    const save = async (note, btn) => { U().busy(btn, true); const r = await U().api("att_line", { payload: { line: l.id, flag: note } }); U().busy(btn, false);
-      if (r.ok) { U().closeModal(); U().toast(note ? "Đã nhờ TA kiểm tra dòng này." : "Đã bỏ đánh dấu."); A.batch = null; renderBatch(view); } else U().toast(r.error, true); };
-    reasonSheet({ title: "Nhờ TA kiểm tra", line: l, chips: ["Nhân viên không đi làm", "Không nhớ chính xác giờ", "Sai người / sai ca", "Quẹt ở cửa hàng khác"], value: l.store.status === "disputed" ? l.store.note || "" : "",
-      sub: "Dùng khi cửa hàng không biết giờ đúng. Nếu biết giờ đúng, hãy bấm “Sửa giờ”.", okLabel: "Nhờ TA kiểm tra", clearLabel: l.store.status === "disputed" ? "Bỏ đánh dấu" : "" },
-      save, () => save("", document.getElementById("rmClear")));
   }
   // redraw one line (keeps the table's scroll position) and the bar
   function refreshLine(view, R, l) {
@@ -601,7 +591,7 @@
       l.taNote ? `<span class="atask"><b>TA hỏi:</b> ${esc(l.taNote)}</span>` : "", (l.log || []).length > 1 ? `<button class="linkbtn" type="button" data-hist="${l.id}">Lịch sử (${l.log.length})</button>` : "",
       l.store.note ? `<span class="hint">CH: ${esc(l.store.note)}</span>` : "", l.hrbp.note ? `<span class="hint">HRBP: ${esc(l.hrbp.note)}</span>` : ""].filter(Boolean).join(" ");
     let act = "";
-    if (C.verify) act = l.kind === "registration" ? "" : `<div class="atst"><button class="btn btn--ghost btn--sm" type="button" data-edit="${l.id}">${fixed(l) ? "✎ Sửa lại" : "✎ Sửa giờ"}</button><button class="btn btn--ghost btn--sm${l.store.status === "disputed" ? " is-on" : ""}" type="button" data-flag="${l.id}">${l.store.status === "disputed" ? "⚑ Đã nhờ TA" : "⚑ Nhờ TA"}</button></div>`;
+    if (C.verify) act = l.kind === "registration" ? "" : `<div class="atst"><button class="btn btn--ghost btn--sm" type="button" data-edit="${l.id}">${fixed(l) ? "✎ Sửa lại" : "✎ Sửa giờ"}</button></div>`;
     else if (C.edit && !mode && l.kind !== "registration") act = `<button class="linkbtn" type="button" data-edit="${l.id}">${l.b2b === "pending" ? "Liền ca…" : "Sửa"}</button>`;
     if (mode) {
       const v1 = mode === "return";
@@ -693,7 +683,7 @@
         ${tile(r.adjusted, "dòng đã điều chỉnh / giờ chuẩn", r.adjusted ? "warn" : "")}
         ${tile(sign(r.extraHours) + num(r.extraHours), "giờ quy đổi thêm", r.extraHours > 0 ? "warn" : "")}
         ${tile(sign(r.extraPay) + vnd(r.extraPay), "ước tính chi thêm", r.extraPay > 0 ? "warn" : "")}
-        ${tile(r.disputed || 0, "dòng cửa hàng nhờ TA xem", r.disputed ? "err" : "")}
+        ${r.disputed ? tile(r.disputed, "dòng cửa hàng không đồng ý", "err") : ""}
         ${r.noAnswer ? tile(r.noAnswer, "dòng cửa hàng chưa xác nhận", "warn") : ""}
         ${r.overCap ? tile(r.overCap, "người vượt giờ tối đa / tháng", "err") : ""}
         ${r.overThreshold ? tile(r.overThreshold, "người vượt ngưỡng thu nhập", "err") : ""}</div>`;
