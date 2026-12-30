@@ -27,7 +27,7 @@
   };
   const GROUPS = [
     ["inbox", "Việc cần làm", "To-do", ["inbox"]],
-    ["req", "Yêu cầu Part-time", "Yêu cầu", ["approve", "shifts", "requests", "backdate", "sp"]],
+    ["req", "Yêu cầu Part-time", "Yêu cầu", ["approve", "shifts", "requests", "new", "backdate", "sp"]],
     ["att", "Chấm công", "Chấm công", ["att", "people", "payroll", "attadmin"]],
     ["dash", "Dashboard", "Dashboard", ["dash"]],
     ["admin", "Admin", "Admin", null]                                    // every "admin:<section>" screen
