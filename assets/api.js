@@ -23,7 +23,7 @@
   function client() {
     if (sb) return sb;
     const lib = window.PTR_SUPABASE_MOCK || (window.supabase && window.supabase.createClient);
-    if (!lib) throw new Error("Không tải được thư viện kết nối. Kiểm tra mạng và tải lại trang.");
+    if (!lib) throw new Error("Không kết nối được. Vui lòng kiểm tra mạng và tải lại trang.");
     sb = window.PTR_SUPABASE_MOCK ? window.PTR_SUPABASE_MOCK : window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, storage: store, storageKey: (CFG.STORAGE_PREFIX || "") + "ptr2.auth" }
     });
@@ -33,9 +33,9 @@
   const emailOf = username => { const u = String(username || "").trim().toLowerCase(); return u.indexOf("@") > 0 ? u : u + "@" + DOMAIN; };
 
   const MSG = {
-    "Invalid login credentials": "Sai tài khoản hoặc mật khẩu / mã PIN.",
+    "Invalid login credentials": "Sai tài khoản hoặc mật khẩu/ mã PIN.",
     "Email not confirmed": "Tài khoản chưa được kích hoạt. Vui lòng liên hệ Admin.",
-    "Password should be at least 6 characters": "Mật khẩu / mã PIN cần ít nhất 6 ký tự.",
+    "Password should be at least 6 characters": "Mật khẩu/ mã PIN cần ít nhất 6 ký tự.",
     "New password should be different from the old password.": "Mật khẩu mới phải khác mật khẩu cũ."
   };
   const tr = m => MSG[m] || (/rate limit|too many/i.test(m) ? "Thử quá nhiều lần. Vui lòng đợi vài phút rồi thử lại." : m);
@@ -78,7 +78,7 @@
     if (!u || !u.user) return { ok: false, error: "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.", relogin: true };
     if (!body.skipOld) {
       const chk = await client().auth.signInWithPassword({ email: u.user.email, password: String(body.old || "") });
-      if (chk.error) return { ok: false, error: "Mật khẩu / mã PIN hiện tại không đúng." };
+      if (chk.error) return { ok: false, error: "Mật khẩu/ mã PIN hiện tại không đúng." };
     }
     const { error } = await client().auth.updateUser({ password: String(body.password || "") });
     if (error) return { ok: false, error: tr(error.message) };

@@ -349,22 +349,22 @@
           <button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Quay lại</button>
           <div class="grouphead"><span class="group__icon">${mail ? ICON_MAIL : ICON_STORE}</span>
             <div><h1 class="login__title" style="margin:0">${mail ? "Đăng nhập bằng email" : "Đăng nhập cửa hàng"}</h1>
-            <p class="page-sub" style="margin:0">${mail ? "Hệ thống tự mở đúng màn hình theo vai trò của bạn" : "Chọn cửa hàng và nhập mã PIN"}</p></div></div>
+            ${mail ? "" : `<p class="page-sub" style="margin:0">Chọn cửa hàng và nhập mã PIN</p>`}</div></div>
           ${mail ? `
           <label class="field"><span class="field__label">Email công ty <span class="en">· Company email</span></span>
             <input class="input" id="fAcc" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(last)}" placeholder="ten.ho@acfc.com.vn"></label>
           <label class="field"><span class="field__label">Mật khẩu <span class="en">· Password</span></span>
             <input class="input" id="fPw" type="password" autocomplete="current-password"></label>` : `
-          <label class="field"><span class="field__label">Thương hiệu <span class="en">· Brand</span></span>
-            <select class="select" id="fBrand" required><option value="">Chọn thương hiệu</option>
+          <label class="field"><span class="field__label">Nhãn hàng <span class="en">· Brand</span></span>
+            <select class="select" id="fBrand" required><option value="">Chọn nhãn hàng</option>
             ${brands.map(b => `<option value="${esc(b)}">${esc(b)}${m.brandNames[b] && m.brandNames[b] !== b ? " · " + esc(m.brandNames[b]) : ""}</option>`).join("")}</select></label>
-          <label class="field"><span class="field__label">Tỉnh / Thành phố <span class="en">· City</span></span>
+          <label class="field"><span class="field__label">Tỉnh/ Thành phố <span class="en">· City</span></span>
             <select class="select" id="fCity" disabled><option value="">Chọn tỉnh / thành</option></select></label>
           <label class="field"><span class="field__label">Cửa hàng <span class="en">· Store</span></span>
             <select class="select" id="fStore" disabled><option value="">Chọn cửa hàng</option></select></label>`}
-          ${mail ? "" : `<label class="field"><span class="field__label">Mã PIN cửa hàng <span class="en">· 6 digits</span></span>
+          ${mail ? "" : `<label class="field"><span class="field__label">Mã PIN <span class="en">· 6 kí tự</span></span>
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
-          <label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập <span class="hint">· bỏ chọn nếu dùng máy chung</span></span></label>
+          <label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">Đăng nhập</button>
           <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>${contactHTML(m)}</p>
@@ -394,8 +394,8 @@
       const err = document.getElementById("loginErr"); err.hidden = true;
       const pin = mail ? document.getElementById("fPw").value : document.getElementById("fPin").value.trim();
       const who = mail ? document.getElementById("fAcc").value.trim() : fS.value;
-      if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/Thành và Cửa hàng."; err.hidden = false; return; }
-      if (mail ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 chữ số."; err.hidden = false; return; }
+      if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/ Thành và Cửa hàng."; err.hidden = false; return; }
+      if (mail ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 ký tự"; err.hidden = false; return; }
       const btn = document.getElementById("loginBtn"); busy(btn, true, "Đang đăng nhập…");
       window.PTR_STORE.keep = document.getElementById("fKeep").checked;
       const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin });
@@ -416,9 +416,9 @@
       ${kind === "email" ? `<label class="field"><span class="field__label">${label} <span class="reqmark">*</span></span>
         <input class="input" id="fgWho" type="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn" value="${esc(who)}"></label>`
         : who ? `<div class="field"><span class="field__label">${label}</span><div class="pickedbox"><b>${esc(who)}</b></div></div>`
-        : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>Vui lòng chọn Thương hiệu, Tỉnh / Thành và Cửa hàng ở màn đăng nhập trước.</div></div>`}
+        : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>Vui lòng chọn Thương hiệu, Tỉnh/ Thành và Cửa hàng ở màn đăng nhập trước.</div></div>`}
       <label class="field" style="margin-top:12px"><span class="field__label">Ghi chú cho Admin <span class="en">· không bắt buộc</span></span>
-        <input class="input" id="fgNote" maxlength="200" placeholder="VD: Quản lý mới nhận cửa hàng, gọi Lan 09xx…"></label>
+        <input class="input" id="fgNote" maxlength="200"></label>
       <div id="fgMsg" class="notice" style="margin-top:12px" hidden></div>
       <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button>
         ${kind === "email" || who ? `<button class="btn btn--primary" type="button" id="fgGo">Gửi cho Admin</button>` : ""}</div>`);
@@ -563,7 +563,7 @@
           <div class="section">
             <div class="section__head"><h2 class="section__title">${step()}Ngày & số người <span class="en">· Dates</span></h2>
               <span class="hint">Từ ${dm(win.first)} đến ${dm(win.last)}/${win.last.slice(0, 4)}</span></div>
-            <div class="notice notice--info" style="margin-bottom:12px"><span class="notice__icon">ℹ</span><div>Chỉ đặt được <b>từ ngày mai</b> trở đi. Ngày làm đã qua: gửi email cho HRBP để HRBP nhập bù.
+            <div class="notice notice--info" style="margin-bottom:12px"><span class="notice__icon">ℹ</span><div>Chỉ đặt được <b>từ ngày mai</b> trở đi.
               Ngày đến hết <b>${dm(urgentUntil())}</b> là <span class="urgtag">GẤP</span> (cần ghi lý do gấp).</div></div>
             <div id="cal"></div>
             <div id="urgentBox"></div>
@@ -653,7 +653,7 @@
       document.getElementById("pickCount").textContent = single ? "" : `Đã chọn ${d.stores.length}/${max}`;
       document.getElementById("picked").innerHTML = (d.stores.length
         ? d.stores.map(s => `<span class="pick">${esc(s)}<button type="button" data-unpick="${esc(s)}" aria-label="Bỏ ${esc(s)}">×</button></span>`).join("") + (d.stores.length > 1 ? `<button type="button" class="linkbtn" data-unpick-all>Bỏ hết</button>` : "")
-        : `<span class="hint">${single ? "Chưa chọn cửa hàng. Lọc theo brand / tỉnh và chọn 1 cửa hàng." : "Chưa chọn cửa hàng nào. Tìm và tick bên dưới."}</span>`) +
+        : `<span class="hint">${single ? "Chưa chọn cửa hàng. Lọc theo brand/ tỉnh và chọn 1 cửa hàng." : "Chưa chọn cửa hàng nào. Tìm và tick bên dưới."}</span>`) +
         (regions.length > 1 ? `<div class="notice notice--err" style="margin-top:8px;width:100%"><span class="notice__icon">!</span><div>Nhóm có cả miền Bắc và miền Nam. Vui lòng tách thành 2 yêu cầu (mỗi miền một yêu cầu).</div></div>` : "");
     };
     const drawList = () => {
@@ -717,7 +717,7 @@
       <div class="summary__line"><span>Lý do</span><b style="text-align:right">${d.reason ? esc(d.reason) : '<span style="color:var(--err)">Chưa chọn</span>'}</b></div>
       ${keys.length ? `<div class="summary__line"><span>Từ – đến</span><b>${dm(keys[0])} → ${dm(keys[keys.length - 1])}</b></div><div class="datelist">${pills}</div>` : ""}
       <button class="btn btn--primary btn--block" type="button" data-submit2 style="margin-top:16px" ${ready ? "" : "disabled"}>Gửi yêu cầu</button>
-      <p class="hint" style="margin:10px 0 0">${ready ? "Yêu cầu sẽ chờ HRBP duyệt, sau đó chuyển cho TA xếp người." : "Còn thiếu: " + miss.join(", ") + "."}</p>`;
+      <p class="hint" style="margin:10px 0 0">${ready ? "Yêu cầu Part-time cần HRBP duyệt trước khi chuyển cho TA tuyển và xếp ca." : "Còn thiếu: " + miss.join(", ") + "."}</p>`;
     document.querySelector("[data-submit2]").addEventListener("click", reviewSubmit);
     document.getElementById("sumbarTxt").innerHTML = `<b>${shiftLabel(d.start, d.end)}</b>${ready ? `${keys.length} ngày · ${per} lượt người` : "Còn thiếu: " + miss.join(", ")}`;
     document.querySelector("#sumbar [data-submit]").disabled = !ready;
@@ -770,7 +770,7 @@
         <p class="hint" style="margin:4px 0 0">Lý do: ${esc(d.reason)}</p>
         <div><div class="success__code">${esc(res.code)}</div></div>
         ${res.urgentDays && res.urgentDays.length ? `<div class="notice notice--urgent" style="text-align:left;margin-bottom:8px"><span class="notice__icon">⚠</span><div>${res.urgentDays.length} ngày gấp đã được đánh dấu ưu tiên cho HRBP và TA.</div></div>` : ""}
-        <div class="notice notice--ok" style="text-align:left"><span class="notice__icon">✓</span><div>Yêu cầu đang <b>chờ HRBP duyệt</b>. Khi được duyệt hoặc từ chối, bạn sẽ thấy thông báo ở chuông 🔔.</div></div>
+        <div class="notice notice--ok" style="text-align:left"><span class="notice__icon">✓</span><div>Yêu cầu đang <b>chờ HRBP duyệt</b>. Bạn sẽ được nhận thông báo khi yêu cầu được duyệt hoặc bị từ chối.</div></div>
         <div class="success__actions">
           <button class="btn btn--primary" type="button" id="again">Tạo yêu cầu khác</button>
           <button class="btn btn--ghost" type="button" id="toList">Xem yêu cầu đã gửi</button>
@@ -1074,7 +1074,7 @@
   const cityKey = v => normTxt(v).replace(/^(tp\.?|thanh pho)\s*/, "").replace(/\s+/g, " ").trim();
   const splitNote = t => { const m = String(t || "").match(/^\[([^\]]+)\]\s*([\s\S]*)$/); return m ? { reason: m[1], note: m[2].replace(/\s*— Audit: .+$/, "") } : { reason: "", note: String(t || "") }; };
   // ---------------------------------------------------------------- HR zone (Admin · Manager · HRBP · TA Lead · TA)
-  const ADMIN_SECS = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
+  const ADMIN_SECS = [["users", "Tài khoản"], ["resp", "Brand phụ trách"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
   function hrTabs() {
     const t = [["inbox", "Việc cần làm"]];
     if (hasRole("cb_lead", "cb")) {                                   // Phase 2: C&B only works on timesheets + payroll
@@ -1268,9 +1268,9 @@
   function renderInbox(view) {
     const N = window.PTR_NOTIF, todo = isRequester() ? [] : todoCards(), mine = isRequester() ? N.list() && N.list().filter(i => !i.read) : [];
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Việc cần làm</h1><p class="page-sub" style="margin:0">${isRequester() ? "Cập nhật bạn chưa xem. Mục đã xem nằm trong" : "Việc đang chờ bạn xử lý. Thông báo nằm trong"} <button type="button" class="linkbtn" id="toAllNotif">Tất cả thông báo</button>.</p></div></div>
+      <div class="listhead"><div><h1 class="page-title">Việc cần làm</h1><p class="page-sub" style="margin:0"><button type="button" class="linkbtn" id="toAllNotif">Tất cả thông báo</button></p></div></div>
       ${!mine ? `<div class="skeleton"></div>` : todo.length ? `<div class="todos formcol">${todo.join("")}</div>` : mine.length ? `<div class="card inbox formcol" id="todoList">${mine.map(N.row).join("")}</div>`
-        : `<div class="card empty"><div class="empty__icon">✓</div><div>Không có việc nào đang chờ.</div></div>`}`;
+        : `<div class="card empty"><div class="empty__icon">✓</div><div>Không có việc cần làm.</div></div>`}`;
     view.querySelector("#toAllNotif").addEventListener("click", goNotif);
     view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => goHR(b.dataset.go)));
     if (mine && mine.length) N.wire(view);
@@ -1292,8 +1292,8 @@
     const pin = sess().role === "store" || (sess().role === "dept" && !/@/.test(sess().account || ""));
     const body = openModal(`
       <h2 class="modal__title" id="modalTitle">${force ? "Đặt " + (pin ? "mã PIN" : "mật khẩu") + " mới" : "Đổi " + (pin ? "mã PIN" : "mật khẩu")}</h2>
-      <p class="hint" style="margin:0 0 12px">${force ? "Đây là lần đăng nhập đầu tiên (hoặc Admin vừa đặt lại). Vui lòng đổi để tiếp tục." : ""}
-        ${pin ? "Mã PIN gồm 6 chữ số. Nhớ báo mã mới cho đồng nghiệp cùng cửa hàng / bộ phận." : "Mật khẩu ít nhất 8 ký tự."}</p>
+      <p class="hint" style="margin:0 0 12px">${force ? "Đây là lần đăng nhập đầu tiên hoặc Admin vừa đặt lại mật khẩu cho bạn. Vui lòng đổi để tiếp tục." : ""}
+        ${pin ? "Mã PIN gồm 6 ký tự. Bạn vui lòng báo mã mới cho đồng nghiệp cùng cửa hàng/ bộ phận." : "Mật khẩu ít nhất 8 ký tự."}</p>
       ${force && typedOld ? "" : `<label class="field"><span class="field__label">${pin ? "Mã PIN" : "Mật khẩu"} hiện tại</span><input class="input" id="pwOld" type="password" ${pin ? 'inputmode="numeric"' : ""} autocomplete="current-password"></label>`}
       <label class="field"><span class="field__label">${pin ? "Mã PIN" : "Mật khẩu"} mới</span><input class="input" id="pwNew" type="password" ${pin ? 'inputmode="numeric" maxlength="6"' : ""} autocomplete="new-password"></label>
       <label class="field"><span class="field__label">Nhập lại</span><input class="input" id="pwNew2" type="password" ${pin ? 'inputmode="numeric" maxlength="6"' : ""} autocomplete="new-password"></label>
