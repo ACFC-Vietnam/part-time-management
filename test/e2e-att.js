@@ -207,7 +207,7 @@ function machineCsv() {
   console.log("• C&B, Admin");
   await loginHR("cb@acfc.com.vn");
   const tabs = await page.locator(".nav__item").filter({ visible: true }).allInnerTexts();
-  ok(tabs.length === 4 && tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
+  ok(tabs.length === 5 && tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
   await tab("Chấm công"); await page.click("[data-period]"); await page.waitForSelector(".atbatches");
   ok((await page.locator(".atbatches tbody tr").count()) === 1, "C&B sees only the confirmed timesheet");
   await tab("Bảng lương"); await page.click("[data-export]"); await page.waitForSelector("#exGo");
