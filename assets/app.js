@@ -1564,7 +1564,7 @@
     const draw = () => {
       const picked = slots.filter(s => on.has(s.key)), months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort();
       const body = openModal(`<h2 class="modal__title" id="modalTitle">Xếp ${esc(info.name)}</h2>
-        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (Hạ Long ${fmtN(Number(info.maxHoursHl) || 84, 1)} giờ) (đêm, lễ nhân hệ số), tính mọi cửa hàng</div>
+        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (Hạ Long ${fmtN(Number(info.maxHoursHl) || 84, 1)} giờ) (giờ đêm, lễ tính nhiều hơn), tính mọi cửa hàng</div>
         ${hoursBarsHTML(info, picked, months)}
         ${result ? assignResultHTML(result) : ""}
         <h3 class="subhead">Ca sẽ xếp <span class="hint">(${picked.length}/${slots.length})</span></h3>
@@ -2513,7 +2513,7 @@ const REGIONS = ["South", "North"];
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
-    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ nhân hệ số)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
+    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ tính nhiều hơn)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Email hỗ trợ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"

@@ -1,7 +1,8 @@
 -- 0036: part-time policy 2027 (PNS "Quy định … Cộng tác viên mùa vụ", in force 01/01/2027; Luan 30/12/2026).
 --   Four hourly rates (day, night, holiday, holiday night) replace rate x multiplier for days covered by a row that has them. Hours are rounded once per shift to 0.5.
 --   Night allowance: more than 2 night hours in a shift = 50,000 on top; part of w_pay / a_pay, also kept in w_allow / a_allow.
---   Monthly limit stays in converted hours (multipliers): 90, or 84 for someone with a shift in Ha Long (Quang Ninh) that month.
+--   Converted hours of such a row = price of the hour / its day price (night 36/28, holiday 2, holiday night 2.5); the multipliers only serve days before 2027 (Luan 30/12 19:10).
+--   Monthly limit stays in converted hours: 90, or 84 for someone with a shift in Ha Long (Quang Ninh) that month.
 --   Income over pay_threshold (2,530,000 from 01/2027) is a red warning for TA, HRBP and C&B, never a block. December 2026 is untouched.
 --   Optician: a position OWNDAYS stores can request. Dated holidays can be saved as a range.
 -- Needs 0011-0035. After re-running 0011, 0013, 0017, 0019, 0022 or 0023, run this again. Safe to re-run.
@@ -75,11 +76,11 @@ begin
     elsif seg.night then reg_night := reg_night + x;
     else reg_day := reg_day + x; end if;
     select r.* into pr from public.pay_rates r where r.id = (private.rate_row(grp, area, seg.d)).id;
-    c := c + x * f; h := h + x;
     if pr.rate_night is not null then
       four := true;
-      money := money + x * case when seg.holiday and seg.night then pr.rate_hol_night when seg.holiday then pr.rate_hol when seg.night then pr.rate_night else pr.rate end;
-    else money := money + x * f * coalesce(pr.rate, 0); end if;
+      f := (case when seg.holiday and seg.night then pr.rate_hol_night when seg.holiday then pr.rate_hol when seg.night then pr.rate_night else pr.rate end)::numeric / pr.rate;
+    end if;
+    c := c + x * f; h := h + x; money := money + x * f * coalesce(pr.rate, 0);
     if seg.night and coalesce(pr.night_allow, 0) > al then al := pr.night_allow; al_over := pr.night_allow_over; end if;
   end loop;
   conv := private.round_step(c);

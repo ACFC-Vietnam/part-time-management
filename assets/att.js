@@ -864,7 +864,7 @@
     const ed = D.edit;
     // days in a row with the same name are one holiday period
     const spans = []; D.holidaysDated.forEach(h => { const z = spans[spans.length - 1]; if (z && z.name === h.name && U().addDaysIso(z.to, 1) === h.d) { z.to = h.d; z.n++; } else spans.push({ d: h.d, to: h.d, name: h.name, n: 1 }); });
-    el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Dùng cho <b>giới hạn giờ quy đổi mỗi tháng</b>. Từ 01/01/2027 tiền tính theo 4 đơn giá ở mục Đơn giá, không nhân hệ số; ca trước 2027 vẫn nhân hệ số. Đêm lễ chưa đặt → tạm dùng hệ số ngày lễ.</p>
+    el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Chỉ dùng cho <b>ca trước 01/01/2027</b>. Từ 2027, tiền và giờ quy đổi tính theo 4 đơn giá ở mục Đơn giá (giờ quy đổi = đơn giá của giờ đó ÷ đơn giá ngày thường).</p>
       <div class="atmult">${Object.keys(BUCKET).map(k => `<label class="field" style="margin:0"><span class="field__label">${esc(BUCKET[k])}</span>
         <input class="input" type="number" step="0.05" min="0" data-mult="${k}" value="${D.multipliers[k] == null ? "" : D.multipliers[k]}" placeholder="chưa đặt"${ed.multipliers ? "" : " disabled"}></label>`).join("")}</div></div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ cố định hằng năm</h3></div>
