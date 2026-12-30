@@ -50,7 +50,6 @@
   // ---------------------------------------------------------------- entry
   function render(tab, view) {
     A.tab = tab;
-    document.body.classList.add("is-wide");
     if (tab !== "att" || A.route !== "batch") dropBar();
     if (tab === "people") return renderPeople(view);
     if (tab === "payroll") return renderPayroll(view);
@@ -72,7 +71,7 @@
     const P = A.periods;
     const store = !hrRole();
     view.innerHTML = `
-      <div class="listhead atlh"><div><h1 class="page-title">${store ? "Bảng công" : "Chấm công"}</h1>
+      <div class="listhead"><div><h1 class="page-title">${store ? "Bảng công" : "Bảng chấm công"}</h1>
         <p class="page-sub" style="margin:0">${store ? "Bảng công của cửa hàng theo từng kỳ (01–15, 16–cuối tháng). Kiểm tra và xác nhận khi TA gửi." :
           "Dữ liệu máy chấm công theo kỳ (01–15, 16–cuối tháng) → bảng công theo cửa hàng → TA soát → Cửa hàng xác nhận → TA hoàn tất → HRBP xác nhận."}</p></div>
         <div style="display:flex;gap:8px">${P && P.canUpload ? `<button class="btn btn--primary btn--sm" type="button" id="atUp">⬆ Tải dữ liệu chấm công</button>` : ""}
@@ -253,11 +252,11 @@
       && (!F.q || (b.label || "").toLowerCase().includes(F.q.toLowerCase())));
     const tot = (B || []).reduce((a, b) => { a.lines += b.lines; a.issues += b.issues; a.conv += Number(b.conv); return a; }, { lines: 0, issues: 0, conv: 0 });
     view.innerHTML = `
-      <div class="listhead atlh"><div><button class="linkbtn" type="button" id="atBack">← Các kỳ</button>
+      <div class="listhead"><div><button class="linkbtn" type="button" id="atBack">← Các kỳ</button>
         <h1 class="page-title">Bảng công kỳ ${esc(label)}</h1>
         <p class="page-sub" style="margin:0">${B ? `${B.length} bảng công · ${num(tot.lines, 0)} dòng · ${num(tot.issues, 0)} dòng cần xem · ${num(tot.conv)} giờ quy đổi` : "Đang tải…"}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="atRe">↻ Làm mới</button></div>
-      <div class="seg" style="margin-bottom:12px" role="group" aria-label="Cách xem">
+      <div class="seg viewseg" role="group" aria-label="Cách xem">
         <button class="chip" type="button" data-lv="store" aria-pressed="${A.listView === "store"}">Theo cửa hàng</button>
         <button class="chip" type="button" data-lv="shift" aria-pressed="${A.listView === "shift"}">Theo ca</button></div>
       <div class="toolbar">
@@ -352,7 +351,7 @@
     if (C.reopen && !mode) actions.push(`<button class="btn btn--ghost btn--sm" type="button" id="atReopen">Mở lại</button>`);
     const showPay = R.pay;
     view.innerHTML = `
-      <div class="listhead atlh"><div><button class="linkbtn" type="button" id="atBack">← ${A.period ? "Kỳ " + esc(b.period) : "Chấm công"}</button>
+      <div class="listhead"><div><button class="linkbtn" type="button" id="atBack">← ${A.period ? "Kỳ " + esc(b.period) : "Chấm công"}</button>
         <h1 class="page-title">${esc(b.label)} ${badge(b.status)}</h1>
         <p class="page-sub" style="margin:0">Kỳ ${esc(b.period)} · ${b.people} người · ${R.lines.length} dòng · ${b.issues} cần xem · <b>${num(tot.conv)}</b> giờ quy đổi${showPay ? ` · <b>${vnd(tot.pay)}</b>` : ""}</p></div>
         ${mode ? "" : `<div class="atactions">${actions.join("")}</div>`}</div>
@@ -636,7 +635,7 @@
     const k = P ? P.people.reduce((a, p) => { a.n++; a.conv += Number(p.conv); a.proj += Number(p.projected); a.red += p.level === "red"; a.amber += p.level === "amber"; a.pay += Number(p.pay || 0); return a; }, { n: 0, conv: 0, proj: 0, red: 0, amber: 0, pay: 0 }) : null;
     const th = (key, label) => `<th><button type="button" data-sort="${key}" class="${A.peopleSort === key ? "is-sorted" : ""}">${label}</button></th>`;
     view.innerHTML = `
-      <div class="listhead atlh"><div><h1 class="page-title">Tổng hợp giờ theo người</h1>
+      <div class="listhead"><div><h1 class="page-title">Tổng hợp giờ</h1>
         <p class="page-sub" style="margin:0">Giờ chính thức (trong ca + điều chỉnh đã duyệt). <b>Dự kiến cuối tháng</b> = giờ đã chấm + giờ các ca đã xếp còn lại (quy đổi).
         ${P ? ` Giới hạn <b>${num(P.cap)}</b> giờ quy đổi${P.pay && P.threshold > 0 ? ` · ngưỡng thu nhập <b>${vnd(P.threshold)}</b>` : P.pay ? " · ngưỡng thu nhập chưa đặt" : ""}.` : ""}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="pmRe">↻ Làm mới</button></div>
@@ -667,7 +666,7 @@
   async function renderPayroll(view) {
     const C = A.cycles;
     view.innerHTML = `
-      <div class="listhead atlh"><div><h1 class="page-title">Bảng lương part-time</h1>
+      <div class="listhead"><div><h1 class="page-title">Bảng lương</h1>
         <p class="page-sub" style="margin:0">Tải file Excel cho C&B theo kỳ lương: chỉ gồm bảng công <b>đã chốt</b>. CCCD và thông tin ngân hàng lấy từ danh sách nhân viên trên Google, không lưu trên website.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="prRe">↻ Làm mới</button></div>
       ${!C ? `<div class="skeleton"></div>` : `${!C.exportUrl ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Chưa cấu hình Apps Script xuất Excel. Admin đặt ở <b>Cài đặt lương ▸ Cài đặt</b>.</div>` : ""}
@@ -715,9 +714,9 @@
     const D = A.admin;
     const SECS = [["settings", "Cài đặt"], ["rates", "Đơn giá"], ["mult", "Hệ số & ngày lễ"], ["cycles", "Lịch kỳ lương"], ["machines", "Máy chấm công"], ["malls", "Mall"]];
     view.innerHTML = `
-      <div class="listhead atlh"><div><h1 class="page-title">Cài đặt lương</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
+      <div class="listhead"><div><h1 class="page-title">Cài đặt lương</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adRe">↻ Làm mới</button></div>
-      <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
+      <div class="seg viewseg">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
       <div id="adBody">${D ? "" : '<div class="skeleton"></div>'}</div>`;
     view.querySelector("#adRe").addEventListener("click", () => { A.admin = null; renderAdmin(view); });
     view.querySelectorAll("[data-sec]").forEach(x => x.addEventListener("click", () => { A.adminSec = x.dataset.sec; renderAdmin(view); }));
