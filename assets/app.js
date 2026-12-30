@@ -6,7 +6,7 @@
   const app = document.getElementById("app");
   // STORAGE_PREFIX (config.js) keeps a second copy of the site on the same domain (/staging/) from reading the live site's session.
   const SP = CFG.STORAGE_PREFIX || "";
-  const KEY_SESSION = SP + "ptr.session3", KEY_LAST = SP + "ptr.lastStore", KEY_LAST_NAME = SP + "ptr.lastName", KEY_LAST_DEPT = SP + "ptr.lastDept", KEY_GROUP = SP + "ptr.group", KEY_META = SP + "ptr.meta1";
+  const KEY_SESSION = SP + "ptr.session3", KEY_LAST = SP + "ptr.lastStore", KEY_LAST_NAME = SP + "ptr.lastName", KEY_META = SP + "ptr.meta1";
 
   // ---------------------------------------------------------------- helpers
   const pad = n => String(n).padStart(2, "0");
@@ -299,16 +299,20 @@
   const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", cb_lead: "C&B Lead", cb: "C&B", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
   const hasRole = (...r) => r.indexOf(sess().role) >= 0;
   const STATE_LABEL = { pending: "Chờ HRBP duyệt", approved: "Đã duyệt", rejected: "Từ chối", cancelled: "Đã hủy", expired: "Hết hạn" };
+  // virtual brands for TA assignment: which request types a row covers (the split of Sale Project by position is in private.ticket_group, 0027)
+  const VBRANDS = { OFFICE: ["audit", "marketing", "sale_project"], STORE: ["sale_project"] };
+  const VBRAND_LABEL = { OFFICE: "OFFICE · Audit, Marketing, Sale Project (Project Team)", STORE: "STORE · Sale Project (Cashier…)" };
   const TYPE_LABEL = { store: "Cửa hàng", audit: "Audit", marketing: "Marketing", sale_project: "Sale Project" };
   const reasonObj = name => (state.meta.reasons || []).find(r => r.reason === name);
   const ICON_STORE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/></svg>';
-  const ICON_TA = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 11l2 2 3.5-3.5"/></svg>';
  const ICON_DEPT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>';
-  const ICON_SP = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M12 7.5v.01"/></svg>';
-  const ICON_AUDIT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 12l2 2 4-4"/><path d="M9 17h6"/></svg>';
 
+  const ICON_MAIL = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
+
+  // two ways in: a store (store + PIN) or a person (company e-mail + password); the role decides which screens open
   function renderLogin(group) {
     const m = state.meta;
+    window.PTR_NAV.clear();
     if (!group) {
       const card = (g, icon, title, sub) => `<button type="button" class="group" data-group="${g}">
             <span class="group__icon">${icon}</span>
@@ -318,48 +322,28 @@
       <section class="login"><div class="card login__card">
         <img src="assets/acfc-logo.svg" alt="ACFC" class="login__logo">
         <h1 class="login__title">Yêu cầu nhân sự Part-time</h1>
-        <p class="page-sub">Chọn khu vực của bạn <span class="en">· Choose your zone</span></p>
-        <div class="zone">
-          <div class="zone__label">Người yêu cầu <span class="en">· Requester</span></div>
-          <div class="groups">
-            ${card("store", ICON_STORE, "Cửa hàng", "Store · yêu cầu Part-time cho cửa hàng của mình")}
-            ${card("audit", ICON_AUDIT, "Finance / Audit", "Yêu cầu Part-time kiểm kê cho nhóm cửa hàng (cùng miền)")}
-            ${card("dept", ICON_DEPT, "Marketing", "Yêu cầu Event Staff cho sự kiện tại cửa hàng")}
-            ${card("project", ICON_SP, "Sale Project · Project Team", "Operations · yêu cầu Cashier, Project Team… cho Sale Project do HR tạo")}
-          </div>
+        <p class="page-sub">Chọn cách đăng nhập</p>
+        <div class="groups">
+          ${card("store", ICON_STORE, "Cửa hàng", "Chọn cửa hàng và nhập mã PIN")}
+          ${card("mail", ICON_MAIL, "Email công ty", "HR, Marketing, Finance / Audit, Project Team")}
         </div>
-        <div class="zone__sep" role="separator"><span>HR</span></div>
-        <div class="zone">
-          <div class="zone__label">HR Log in <span class="en">· HR zone</span></div>
-          <div class="groups">
-            ${card("ta", ICON_TA, "HR · Nhân sự", "HRBP duyệt yêu cầu · TA xếp người · Dashboard · Admin")}
-          </div>
-        </div>
-        <p class="login__foot">Quên mã PIN / mật khẩu? Chọn nhóm của bạn rồi bấm “Quên…” dưới nút Đăng nhập để báo Admin.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
+        <p class="login__foot">Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
       </div></section>`;
-      app.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => {
-        try { localStorage.setItem(KEY_GROUP, b.dataset.group); } catch (x) { /* ignore */ }
-        renderLogin(b.dataset.group);
-      }));
+      app.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => renderLogin(b.dataset.group)));
       return;
     }
-    const audit = group === "audit" || group === "ta" || group === "project";   // nhân viên: email công ty + mật khẩu
-    const dept = group === "dept";
-    const gIcon = group === "ta" ? ICON_TA : group === "audit" ? ICON_AUDIT : group === "project" ? ICON_SP : dept ? ICON_DEPT : ICON_STORE;
-    const gTitle = group === "ta" ? "HR Log in" : group === "audit" ? "Finance / Audit" : group === "project" ? "Sale Project · Project Team" : dept ? "Marketing" : "Cửa hàng";
-    let last = ""; try { last = localStorage.getItem(audit ? KEY_LAST_NAME : dept ? KEY_LAST_DEPT : KEY_LAST) || ""; } catch (x) { /* storage blocked */ }
+    const mail = group === "mail";
+    let last = ""; try { last = localStorage.getItem(mail ? KEY_LAST_NAME : KEY_LAST) || ""; } catch (x) { /* storage blocked */ }
     const lastRow = m.stores.find(s => s[2] === last);
     const brands = [...new Set(m.stores.map(s => s[0]))].sort();
     app.innerHTML = `
       <section class="login">
         <form class="card login__card" id="loginForm" autocomplete="off" novalidate>
-          <button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Đổi nhóm</button>
-          <div class="grouphead"><span class="group__icon">${gIcon}</span>
-            <div><h1 class="login__title" style="margin:0">${gTitle}</h1>
-            <p class="page-sub" style="margin:0">${audit ? "Đăng nhập bằng email công ty và mật khẩu" : dept ? "Đăng nhập bằng bộ phận và mã PIN bộ phận" : "Đăng nhập bằng cửa hàng và mã PIN cửa hàng"}</p></div></div>
-          ${dept ? `
-          <label class="field"><span class="field__label">Bộ phận <span class="en">· Department</span></span>
-            <select class="select" id="fDept"><option value="">Chọn bộ phận</option>${(m.depts || []).map(d => `<option value="${esc(d[0])}" ${d[0] === last || (m.depts || []).length === 1 ? "selected" : ""}>${esc(d[0])} · ${esc(d[1])}</option>`).join("")}</select></label>` : audit ? `
+          <button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Quay lại</button>
+          <div class="grouphead"><span class="group__icon">${mail ? ICON_MAIL : ICON_STORE}</span>
+            <div><h1 class="login__title" style="margin:0">${mail ? "Đăng nhập bằng email" : "Đăng nhập cửa hàng"}</h1>
+            <p class="page-sub" style="margin:0">${mail ? "Hệ thống tự mở đúng màn hình theo vai trò của bạn" : "Chọn cửa hàng và nhập mã PIN"}</p></div></div>
+          ${mail ? `
           <label class="field"><span class="field__label">Email công ty <span class="en">· Company email</span></span>
             <input class="input" id="fAcc" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(last)}" placeholder="ten.ho@acfc.com.vn"></label>
           <label class="field"><span class="field__label">Mật khẩu <span class="en">· Password</span></span>
@@ -371,18 +355,18 @@
             <select class="select" id="fCity" disabled><option value="">Chọn tỉnh / thành</option></select></label>
           <label class="field"><span class="field__label">Cửa hàng <span class="en">· Store</span></span>
             <select class="select" id="fStore" disabled><option value="">Chọn cửa hàng</option></select></label>`}
-          ${audit ? "" : `<label class="field"><span class="field__label">Mã PIN ${dept ? "bộ phận" : "cửa hàng"} <span class="en">· 6 digits</span></span>
+          ${mail ? "" : `<label class="field"><span class="field__label">Mã PIN cửa hàng <span class="en">· 6 digits</span></span>
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">Đăng nhập</button>
-          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${audit ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
+          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
         </form>
       </section>`;
     document.getElementById("backGroup").addEventListener("click", () => renderLogin());
-    document.getElementById("forgotBtn").addEventListener("click", () => openForgot(audit ? "email" : dept ? "dept" : "store",
-      audit ? document.getElementById("fAcc").value.trim() : dept ? document.getElementById("fDept").value : (document.getElementById("fStore") || {}).value || ""));
+    document.getElementById("forgotBtn").addEventListener("click", () => openForgot(mail ? "email" : "store",
+      mail ? document.getElementById("fAcc").value.trim() : (document.getElementById("fStore") || {}).value || ""));
     let fS = null;
-    if (!audit && !dept) {
+    if (!mail) {
       const fB = document.getElementById("fBrand"), fC = document.getElementById("fCity"); fS = document.getElementById("fStore");
       const fillStore = () => {
         const stores = m.stores.filter(s => s[0] === fB.value && s[1] === fC.value).map(s => s[2]).sort();
@@ -400,15 +384,14 @@
     document.getElementById("loginForm").addEventListener("submit", async e => {
       e.preventDefault();
       const err = document.getElementById("loginErr"); err.hidden = true;
-      const pin = audit ? document.getElementById("fPw").value : document.getElementById("fPin").value.trim();
-      const who = audit ? document.getElementById("fAcc").value.trim() : dept ? document.getElementById("fDept").value : fS.value;
-      if (!who) { err.textContent = audit ? "Vui lòng nhập tài khoản." : dept ? "Vui lòng chọn bộ phận." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/Thành và Cửa hàng."; err.hidden = false; return; }
-      if (audit ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = audit ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 chữ số."; err.hidden = false; return; }
+      const pin = mail ? document.getElementById("fPw").value : document.getElementById("fPin").value.trim();
+      const who = mail ? document.getElementById("fAcc").value.trim() : fS.value;
+      if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/Thành và Cửa hàng."; err.hidden = false; return; }
+      if (mail ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 chữ số."; err.hidden = false; return; }
       const btn = document.getElementById("loginBtn"); busy(btn, true, "Đang đăng nhập…");
-      const expect = group === "ta" ? "hr" : "requester";
-      const res = await api("login", audit ? { role: "staff", account: who, password: pin, expect } : dept ? { role: "dept", dept: who, pin, expect } : { role: "store", store: who, pin, expect });
+      const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin });
       if (!res.ok) { busy(btn, false); err.textContent = res.error; err.hidden = false; return; }
-      try { localStorage.setItem(audit ? KEY_LAST_NAME : dept ? KEY_LAST_DEPT : KEY_LAST, who); } catch (x) { /* ignore */ }
+      try { localStorage.setItem(mail ? KEY_LAST_NAME : KEY_LAST, who); } catch (x) { /* ignore */ }
       await afterLogin(res, pin);
       busy(btn, false);
     });
@@ -417,14 +400,14 @@
   // ---- "Quên mã PIN / mật khẩu": asks Admin to reset; the answer is the same whether or not the account exists
   function openForgot(kind, who) {
     const what = kind === "email" ? "mật khẩu" : "mã PIN";
-    const label = { store: "Cửa hàng", dept: "Bộ phận", email: "Email công ty" }[kind];
+    const label = { store: "Cửa hàng", email: "Email công ty" }[kind];
     const body = openModal(`
       <h2 class="modal__title" id="modalTitle">Quên ${what}?</h2>
       <p class="hint" style="margin:0 0 12px">Yêu cầu sẽ được gửi tới Admin. Admin đặt lại ${what} tạm và gửi cho bạn qua kênh nội bộ (Zalo / Teams / điện thoại). Bạn sẽ phải đổi ${what} ở lần đăng nhập tiếp theo.</p>
       ${kind === "email" ? `<label class="field"><span class="field__label">${label} <span class="reqmark">*</span></span>
         <input class="input" id="fgWho" type="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn" value="${esc(who)}"></label>`
         : who ? `<div class="field"><span class="field__label">${label}</span><div class="pickedbox"><b>${esc(who)}</b></div></div>`
-        : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>${kind === "store" ? "Vui lòng chọn Thương hiệu, Tỉnh / Thành và Cửa hàng ở màn đăng nhập trước." : "Vui lòng chọn Bộ phận ở màn đăng nhập trước."}</div></div>`}
+        : `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>Vui lòng chọn Thương hiệu, Tỉnh / Thành và Cửa hàng ở màn đăng nhập trước.</div></div>`}
       <label class="field" style="margin-top:12px"><span class="field__label">Ghi chú cho Admin <span class="en">· không bắt buộc</span></span>
         <input class="input" id="fgNote" maxlength="200" placeholder="VD: Quản lý mới nhận cửa hàng, gọi Lan 09xx…"></label>
       <div id="fgMsg" class="notice" style="margin-top:12px" hidden></div>
@@ -468,20 +451,9 @@
     document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : isProject() ? "Project Team" : s.brand + " · " + s.city;
     document.getElementById("chipStore").textContent = s.role === "store" ? s.store : s.name;
     if (!state.draft) state.draft = newDraft();
-    const upcoming = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : null;
-    const unread = state.counts ? state.counts.unread : 0;
-    if (["new", "list", "inbox", "att"].indexOf(state.tab) < 0) state.tab = "new";
-    const tsl = tabsScroll();
-    app.innerHTML = `
-      <div class="tabs" role="tablist">
-        <button class="tab" role="tab" data-tab="new" aria-selected="${state.tab === "new"}">Tạo yêu cầu</button>
-        <button class="tab" role="tab" data-tab="list" aria-selected="${state.tab === "list"}">Yêu cầu đã gửi ${upcoming ? `<span class="tab__count">${upcoming}</span>` : ""}</button>
-        <button class="tab" role="tab" data-tab="att" aria-selected="${state.tab === "att"}">Bảng công</button>
-        <button class="tab" role="tab" data-tab="inbox" aria-selected="${state.tab === "inbox"}">Việc cần làm ${unread ? `<span class="tab__count tab__count--hot">${unread}</span>` : ""}</button>
-      </div>
-      <div id="view"></div>`;
-    keepTabsScroll(tsl);
-    app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderMain(); }));
+    if (["new", "list", "att", "inbox"].indexOf(state.tab) < 0) state.tab = "new";
+    app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
+    drawNav();
     if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view"));
     else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
   }
@@ -808,8 +780,7 @@
     state.listLoading = false;
     if (res.ok) state.list = res; else if (!res.relogin) toast(res.error, true);
     if (state.session && isRequester()) {
-      const t = app.querySelector('[data-tab="list"]');
-      if (t) { const n = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : 0; t.innerHTML = `Yêu cầu đã gửi ${n ? `<span class="tab__count">${n}</span>` : ""}`; }
+      if (document.getElementById("subnav")) drawNav();
       if (state.tab === "list") renderList();
       else if (document.getElementById("dupNotice")) { renderDup(); }
     }
@@ -1094,28 +1065,49 @@
   const cityKey = v => normTxt(v).replace(/^(tp\.?|thanh pho)\s*/, "").replace(/\s+/g, " ").trim();
   const splitNote = t => { const m = String(t || "").match(/^\[([^\]]+)\]\s*([\s\S]*)$/); return m ? { reason: m[1], note: m[2].replace(/\s*— Audit: .+$/, "") } : { reason: "", note: String(t || "") }; };
   // ---------------------------------------------------------------- HR zone (Admin · Manager · HRBP · TA Lead · TA)
+  const ADMIN_SECS = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
   function hrTabs() {
-    const r = sess().role, t = [];
+    const t = [["inbox", "Việc cần làm"]];
     if (hasRole("cb_lead", "cb")) {                                   // Phase 2: C&B only works on timesheets + payroll
       t.push(["att", "Chấm công"], ["people", "Tổng hợp giờ"], ["payroll", "Bảng lương"]);
-      if (hasRole("cb_lead")) t.push(["attadmin", "Lương & chấm công"]);
-      t.push(["inbox", "Việc cần làm"]);
+      if (hasRole("cb_lead")) t.push(["attadmin", "Cài đặt lương"]);
       return t;
     }
     if (hasRole("hrbp", "manager", "admin")) t.push(["approve", "Duyệt yêu cầu"]);
     if (hasRole("ta", "ta_lead", "manager", "admin")) t.push(["shifts", "Ca cần xếp"]);
-    t.push(["requests", "Tất cả yêu cầu"]);
     if (hasRole("hrbp")) t.push(["shifts", "Ca & người đã xếp"]);
-    t.push(["dash", "Dashboard"], ["inbox", "Việc cần làm"]);
+    t.push(["requests", "Tất cả yêu cầu"]);
     if (hasRole("hrbp", "admin")) t.push(["backdate", "Nhập bù"]);
     if (hasRole("hrbp", "manager", "admin")) t.push(["sp", "Sale Project"]);
     // Phase 2 (chấm công)
-    t.push(["att", "Chấm công"]);
+    t.push(["att", hasRole("ta") ? "Chấm công" : "Bảng chấm công"]);
     if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["people", "Tổng hợp giờ"]);
     if (hasRole("admin", "manager", "hrbp")) t.push(["payroll", "Bảng lương"]);
-    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["attadmin", "Lương & chấm công"]);
-    if (r === "admin") t.push(["admin", "Admin"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["attadmin", "Cài đặt lương"]);
+    t.push(["dash", "Dashboard"]);
+    if (hasRole("admin")) ADMIN_SECS.forEach(s => t.push(["admin:" + s[0], s[1]]));
     return t;
+  }
+  // the first screen after sign-in is the role's own queue, not the notification list
+  const homeTab = tabs => (["approve", "shifts", "att"].map(k => tabs.find(t => t[0] === k)).find(Boolean) || tabs[0])[0];
+  const REQ_TABS = [["new", "Tạo yêu cầu"], ["list", "Yêu cầu đã gửi"], ["att", "Bảng công"], ["inbox", "Việc cần làm"]];
+
+  // menu (assets/nav.js): top bar on wide screens, bottom bar on phones, tabs under the header inside a group
+  function drawNav() {
+    const c = state.counts || {}, sub = document.getElementById("subnav");
+    if (isRequester()) {
+      const up = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : 0;
+      window.PTR_NAV.draw({ screens: REQ_TABS, cur: state.tab, attr: "data-tab", keepOrder: true, sub, badge: k => k === "inbox" ? { n: c.unread, hot: true } : k === "list" ? { n: up } : null,
+        go: k => { state.tab = k; renderMain(); } });
+      return;
+    }
+    window.PTR_NAV.draw({ screens: hrTabs(), cur: state.taTab === "admin" ? "admin:" + ((state.admin || {}).sec || "users") : state.taTab, attr: "data-tatab", sub,
+      badge: k => k === "approve" ? { n: c.pending, hot: !!c.pendingUrgent } : k === "shifts" && !hasRole("hrbp") ? { n: c.toAssign } : k === "inbox" ? { n: c.unread, hot: true } : k === "admin:users" ? { n: c.resets, hot: true } : null,
+      go: goHR });
+  }
+  function goHR(k) {
+    if (k.indexOf("admin:") === 0) { state.admin = Object.assign({ sec: "users", roleF: "", data: null }, state.admin, { sec: k.slice(6) }); k = "admin"; }
+    state.taTab = k; renderHR();
   }
 
   function renderHR() {
@@ -1125,17 +1117,10 @@
     document.getElementById("chipBrand").textContent = (ROLE_LABEL[s.role] || s.role) + (s.region ? " · " + s.region : "");
     document.getElementById("chipStore").textContent = s.name;
     const tabs = hrTabs();
-    if (!state.taTab || !tabs.some(t => t[0] === state.taTab)) state.taTab = tabs[0][0];
+    if (!state.taTab || !tabs.some(t => t[0].split(":")[0] === state.taTab)) state.taTab = homeTab(tabs);
     if (!state.ta) state.ta = { shifts: null, cands: null, today: state.meta.today, from: state.meta.today, scope: hasRole("hrbp") ? "all" : "mine", city: "", q: "", openOnly: true, loading: false };
-    const c = state.counts || {};
-    const badge = k => k === "approve" && c.pending ? `<span class="tab__count${c.pendingUrgent ? " tab__count--hot" : ""}">${c.pending}</span>`
-      : k === "shifts" && c.toAssign ? `<span class="tab__count">${c.toAssign}</span>` : k === "inbox" && c.unread ? `<span class="tab__count tab__count--hot">${c.unread}</span>` : "";
-    const tsl = tabsScroll();
-    app.innerHTML = `
-      <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" role="tab" data-tatab="${k}" aria-selected="${state.taTab === k}">${l} ${badge(k)}</button>`).join("")}</div>
-      <div id="view"></div>`;
-    keepTabsScroll(tsl);
-    app.querySelectorAll("[data-tatab]").forEach(b => b.addEventListener("click", () => { state.taTab = b.dataset.tatab; renderHR(); }));
+    app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
+    drawNav();
     const view = document.getElementById("view"), k = state.taTab;
     drawSelBar();
     if (k === "dash") renderDashPage(view);
@@ -1256,15 +1241,8 @@
     const c = await api("counts"); if (!c.ok) return;
     const prev = state.counts; state.counts = c;
     const n = document.getElementById("bellN"); n.hidden = !c.unread; n.textContent = c.unread > 99 ? "99+" : c.unread;
-    if (prev && (prev.unread !== c.unread || prev.pending !== c.pending || prev.toAssign !== c.toAssign)) {
-      app.querySelectorAll("[data-tatab],[data-tab]").forEach(b => {
-        const k = b.dataset.tatab || b.dataset.tab, cnt = b.querySelector(".tab__count");
-        const v = k === "inbox" ? c.unread : k === "approve" ? c.pending : k === "shifts" ? c.toAssign : null;
-        if (v === null) return;
-        if (cnt) { if (v) cnt.textContent = v; else cnt.remove(); } else if (v) b.insertAdjacentHTML("beforeend", ` <span class="tab__count${k === "shifts" ? "" : " tab__count--hot"}">${v}</span>`);
-      });
-      if (prev.unread < c.unread) state.inbox = null;
-    }
+    if (document.getElementById("subnav")) drawNav();
+    if (prev && prev.unread < c.unread) state.inbox = null;
   }
   const ACT_ICON = { att_uploaded: "⏱", att_sent: "📋", att_verified: "🏬", att_submitted: "📤", att_decided: "✅", att_reopened: "↺", att_late: "✎", submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
   async function renderInbox(view) {
@@ -1299,7 +1277,7 @@
 
   // ---- Password / PIN change (self-serve; forced on first login)
   function openPassword(force, typedOld) {
-    const pin = ["store", "dept"].indexOf(sess().role) >= 0;
+    const pin = sess().role === "store" || (sess().role === "dept" && !/@/.test(sess().account || ""));
     const body = openModal(`
       <h2 class="modal__title" id="modalTitle">${force ? "Đặt " + (pin ? "mã PIN" : "mật khẩu") + " mới" : "Đổi " + (pin ? "mã PIN" : "mật khẩu")}</h2>
       <p class="hint" style="margin:0 0 12px">${force ? "Đây là lần đăng nhập đầu tiên (hoặc Admin vừa đặt lại). Vui lòng đổi để tiếp tục." : ""}
@@ -1974,20 +1952,17 @@
   function renderAdmin(view) {
     const A = state.admin || (state.admin = { sec: "users", roleF: "", data: null });
     if (!A.data) { view.innerHTML = `<h1 class="page-title">Admin</h1><div class="skeleton"></div>`; loadAdmin(view); return; }
-    const secs = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Admin</h1><p class="page-sub" style="margin:0">${A.data.stores} cửa hàng · ${A.data.people} part-timer đang hoạt động · ${A.data.profiles.length} tài khoản</p></div>
+      <div class="listhead"><div><h1 class="page-title">${esc((ADMIN_SECS.find(x => x[0] === A.sec) || ["", "Admin"])[1])}</h1><p class="page-sub" style="margin:0">${A.data.stores} cửa hàng · ${A.data.people} part-timer đang hoạt động · ${A.data.profiles.length} tài khoản</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adReload">↻ Làm mới</button></div>
-      <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${secs.map(s => `<button type="button" class="chip" data-sec="${s[0]}" aria-pressed="${A.sec === s[0]}">${s[1]}</button>`).join("")}</div>
       <div id="adBody"></div>`;
     view.querySelector("#adReload").addEventListener("click", () => { A.data = null; renderAdmin(view); });
-    view.querySelectorAll("[data-sec]").forEach(b => b.addEventListener("click", () => { A.sec = b.dataset.sec; renderAdmin(view); }));
     const el = view.querySelector("#adBody"), reload = () => { A.data = null; renderAdmin(view); };
     ({ users: adUsers, resp: adResp, mkt: adMkt, events: adEvents, reasons: adReasons, settings: adSettings, sync: adSync })[A.sec](el, A, reload);
   }
 
   async function resetUser(p, done) {
-      const pin = p.role === "requester" && ["audit", "project"].indexOf(p.kind) < 0, secret = randomSecret(pin ? "pin" : "pw");
+      const pin = p.role === "requester" && ["audit", "project"].indexOf(p.kind) < 0 && !/@/.test(p.username), secret = randomSecret(pin ? "pin" : "pw");
       if (!confirm(`Đặt lại ${pin ? "mã PIN" : "mật khẩu"} cho ${p.username}?\nMã tạm mới: ${secret}\nNgười dùng phải đổi khi đăng nhập.`)) return;
       const res = await api("admin_user", { payload: { action: "reset", id: p.id, password: secret } });
       if (res.ok && done) done();
@@ -2011,6 +1986,8 @@
           <td class="l">${esc(p.store || p.dept || (p.region ? REGION_LABEL[p.region] : ""))}</td><td class="l">${esc(p.lead || "")}</td><td class="l hint">${esc(p.lastLogin || "—")}</td>
           <td><button class="linkbtn" data-uedit="${p.id}">Sửa</button> · <button class="linkbtn" data-ureset="${p.id}">Đặt lại MK</button></td></tr>`).join("")}</tbody></table></div>`;
     el.querySelector("#uRole").addEventListener("change", e => { A.roleF = e.target.value; adUsers(el, A, reload); });
+    const mktOpts = cur => { const g = (A.data.settings.depts || []).map(x => [x[1], x[0]]); if (cur && !g.some(x => x[0] === cur)) g.push([cur, cur]);
+      return g.map(x => `<option value="${esc(x[0])}" ${x[0] === cur ? "selected" : ""}>${esc(x[1])}</option>`).join(""); };
     const form = (p) => {
       const isNew = !p; p = p || { role: "ta", active: true };
       const body = openModal(`
@@ -2020,7 +1997,7 @@
         <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
         <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"], ["project", "Sale Project · Project Team"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
           <label class="field" id="fSw"><span class="field__label">Cửa hàng</span><select class="select" id="fS"><option value="">—</option>${state.meta.stores.map(s => `<option ${p.store === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select></label>
-          <label class="field" id="fDw"><span class="field__label">Mã bộ phận</span><input class="input" id="fD" value="${esc(p.dept || "MKT")}"></label></div>
+          <label class="field" id="fDw"><span class="field__label">Nhóm Marketing <span class="en">· quyết định brand được yêu cầu</span></span><select class="select" id="fD">${mktOpts(p.dept)}</select></label></div>
         <label class="field"><span class="field__label">Miền (hiển thị)</span><select class="select" id="fG"><option value="">—</option><option value="North" ${p.region === "North" ? "selected" : ""}>Miền Bắc</option><option value="South" ${p.region === "South" ? "selected" : ""}>Miền Nam</option></select></label>
         <label class="field" id="fLw"><span class="field__label">TA Lead quản lý</span><select class="select" id="fL"><option value="">— chưa có —</option>${leads.map(l => `<option value="${l.id}" ${p.leadId === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
         ${isNew ? `<label class="field"><span class="field__label">Mật khẩu / PIN tạm (người dùng phải đổi khi đăng nhập lần đầu)</span><input class="input mono" id="fP" value="${esc(randomSecret("ta"))}"></label>`
@@ -2029,8 +2006,8 @@
         <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Hủy</button><button class="btn btn--primary" type="button" id="fOk">Lưu</button></div>`);
       const sync = () => { const r = body.querySelector("#fR").value, k = body.querySelector("#fK").value;
         body.querySelector("#fReq").hidden = r !== "requester"; body.querySelector("#fSw").hidden = k !== "store"; body.querySelector("#fDw").hidden = k !== "marketing"; body.querySelector("#fLw").hidden = r !== "ta";
-        const shortName = r === "requester" && k !== "audit" && k !== "project", ul = body.querySelector("#fULabel"), ui = body.querySelector("#fU");
-        if (ul) { ul.innerHTML = shortName ? 'Tên đăng nhập <span class="en">· tài khoản dùng chung, vd. dept-mkt (cửa hàng nên tạo bằng nút “Tạo tài khoản cho cửa hàng”)</span>' : 'Email công ty <span class="en">· dùng để đăng nhập</span>'; ui.placeholder = shortName ? "dept-mkt" : "ten.ho@acfc.com.vn"; }
+        const shortName = r === "requester" && k === "store", ul = body.querySelector("#fULabel"), ui = body.querySelector("#fU");
+        if (ul) { ul.innerHTML = shortName ? 'Tên đăng nhập <span class="en">· nên tạo bằng nút “Tạo tài khoản + PIN cho cửa hàng chưa có”</span>' : 'Email công ty <span class="en">· dùng để đăng nhập</span>'; ui.placeholder = shortName ? "st-0001" : "ten.ho@acfc.com.vn"; }
         const pw = body.querySelector("#fP"); if (pw && !pw.dataset.touched) pw.value = randomSecret(shortName ? "pin" : "pw"); };
       body.querySelector("#fR").addEventListener("change", sync); body.querySelector("#fK").addEventListener("change", sync);
       const pw = body.querySelector("#fP"); pw && pw.addEventListener("input", () => { pw.dataset.touched = "1"; });
@@ -2110,7 +2087,7 @@
     }
   }
   // ---- Bulk import of personal accounts (paste from Google Sheets: tab-separated)
-  // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; AUDIT, MKT, SPJ)
+  // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; OFFICE, STORE; AUDIT, MKT, SPJ)
   const ROLE_ALIASES = { "admin": "admin", "manager": "manager", "quản lý": "manager", "hrbp": "hrbp", "ta lead": "ta_lead", "ta_lead": "ta_lead", "talead": "ta_lead", "lead": "ta_lead",
     "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit",
     "project": "project", "project team": "project", "sale project": "project", "sp": "project" };
@@ -2136,7 +2113,8 @@
       if (r.regionRaw && !r.region) r.errors.push("miền không rõ (North / South)");
       if (r.leadEmail && role !== "ta") r.errors.push("chỉ TA mới có TA Lead");
       r.coverRaw.split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean).forEach(tok => {
-        if (TYPE_TOKENS[tok]) r.cover.push({ type: TYPE_TOKENS[tok], brand: "*" });
+        if (VBRANDS[tok]) VBRANDS[tok].forEach(type => r.cover.push({ type, brand: tok }));
+        else if (TYPE_TOKENS[tok]) r.cover.push({ type: TYPE_TOKENS[tok], brand: "*" });
         else if (tok === "*" || tok === "ALL" || tok === "TẤT CẢ") r.cover.push({ type: "store", brand: "*" });
         else if (brands.has(tok)) r.cover.push({ type: "store", brand: tok });
         else r.errors.push("brand lạ: " + tok);
@@ -2170,7 +2148,7 @@
       const bad = rows.filter(r => r.errors.length), fresh = rows.filter(r => !r.exists && !r.errors.length);
       pv.innerHTML = rows.length ? `<div class="tscroll"><table class="dtable admintable"><thead><tr><th class="l">#</th><th class="l">Kiểm tra</th><th class="l">Email</th><th class="l">Họ tên</th><th class="l">Vai trò</th><th class="l">Miền</th><th class="l">TA Lead</th><th class="l">Phụ trách</th></tr></thead><tbody>
         ${rows.map(r => `<tr><td class="l">${r.line}</td><td class="l" style="white-space:normal;min-width:180px">${r.errors.length ? `<span style="color:var(--err)">✕ ${esc(r.errors.join("; "))}</span>` : r.exists ? '<span class="hint">đã có · chỉ thêm phụ trách / TA Lead</span>' : '<span style="color:var(--ok)">✓ tạo mới</span>'}</td><td class="l mono">${esc(r.email)}</td><td class="l">${esc(r.name)}</td><td class="l">${esc(r.role === "requester" ? "Audit" : ROLE_LABEL[r.role] || r.roleRaw)}</td><td class="l">${esc(r.region ? REGION_LABEL[r.region] : "")}</td>
-          <td class="l mono">${esc(r.leadEmail)}</td><td class="l mono">${esc(r.cover.map(c => c.type === "store" ? c.brand : c.type === "audit" ? "AUDIT" : c.type === "marketing" ? "MKT" : "SPJ").join(", "))}</td></tr>`).join("")}
+          <td class="l mono">${esc(r.leadEmail)}</td><td class="l mono">${esc([...new Set(r.cover.map(c => c.type === "store" || VBRANDS[c.brand] ? c.brand : c.type === "audit" ? "AUDIT" : c.type === "marketing" ? "MKT" : "SPJ"))].join(", "))}</td></tr>`).join("")}
         </tbody></table></div><p class="hint">${fresh.length} tạo mới · ${rows.filter(r => r.exists && !r.errors.length).length} đã có · ${bad.length} lỗi${bad.length ? " (sửa trong Google Sheets rồi dán lại)" : ""}</p>` : "";
       go.disabled = !rows.length || bad.length > 0;
       go.textContent = `Tạo ${fresh.length} tài khoản`;
@@ -2223,78 +2201,76 @@
     const pairs = [...new Set(state.meta.stores.map(s => s[0] + "|" + s[3]))];
     const covered = (t, b, r) => R.some(x => x.type === t && (x.brand === "*" || x.brand === b) && (x.region === "*" || x.region === r));
     const gaps = pairs.filter(k => { const [b, r] = k.split("|"); return !covered("store", b, r); });
-    const gapsOther = ["audit", "marketing", "sale_project"].flatMap(t => ["North", "South"].filter(r => !covered(t, "*", r) && !(t !== "audit" && false)).map(r => TYPE_LABEL[t] + " · " + REGION_LABEL[r]));
+const REGIONS = ["South", "North"];
+    const gapsOther = [["audit", "OFFICE", "OFFICE: Audit"], ["marketing", "OFFICE", "OFFICE: Marketing"], ["sale_project", "OFFICE", "OFFICE: Sale Project (Project Team)"], ["sale_project", "STORE", "STORE: Sale Project (Cashier…)"]]
+      .flatMap(([t, b, l]) => REGIONS.filter(r => !covered(t, b, r)).map(r => l + " · " + REGION_LABEL[r]));
     el.innerHTML = `
-      <p class="hint" style="margin-top:0">Mỗi dòng: <b>TA</b> phụ trách <b>loại yêu cầu × brand × miền</b>. Brand “*” = mọi brand. TA thấy yêu cầu của cả nhóm (cùng TA Lead) nhưng chỉ xếp được dòng của mình; TA Lead xếp được cho cả nhóm.</p>
-      ${gaps.length || gapsOther.length ? `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div><b>Chưa có người phụ trách:</b> ${gaps.map(k => esc(k.replace("|", " · "))).join(", ")}${gaps.length && gapsOther.length ? "; " : ""}${gapsOther.map(esc).join(", ")}. Yêu cầu thuộc các nhóm này chỉ Manager/Admin xếp được.</div></div>` : `<div class="notice notice--ok"><span class="notice__icon">✓</span><div>Mọi brand × miền đều đã có TA phụ trách.</div></div>`}
+      <p class="hint" style="margin-top:0">Mỗi dòng: <b>TA</b> phụ trách <b>loại yêu cầu × brand × miền</b>. Brand “*” = mọi brand. <b>OFFICE</b> = Audit, Marketing và Sale Project (Project Team); <b>STORE</b> = Sale Project (Cashier và vị trí khác). TA thấy yêu cầu của cả nhóm (cùng TA Lead) nhưng chỉ xếp được dòng của mình; TA Lead xếp được cho cả nhóm.</p>
+      ${gaps.length || gapsOther.length ? `<div class="notice notice--warn" style="margin-bottom:14px"><span class="notice__icon">⚠</span><div><b>Chưa có người phụ trách:</b> ${gaps.map(k => esc(k.replace("|", " · "))).join(", ")}${gaps.length && gapsOther.length ? "; " : ""}${gapsOther.map(esc).join(", ")}. Yêu cầu thuộc các nhóm này chỉ Manager/Admin xếp được.</div></div>` : `<div class="notice notice--ok"><span class="notice__icon">✓</span><div>Mọi brand × miền đều đã có TA phụ trách.</div></div>`}
       <div class="card toolbar">
         <select class="select" id="rTa"><option value="">Chọn TA</option>${tas.map(t => `<option value="${t.id}">${esc(t.name)}${t.role === "ta_lead" ? " (Lead)" : ""}</option>`).join("")}</select>
         <select class="select" id="rType">${Object.keys(TYPE_LABEL).map(k => `<option value="${k}">${TYPE_LABEL[k]}</option>`).join("")}</select>
-        <select class="select" id="rBrand">${brands.map(b => `<option value="${esc(b)}">${b === "*" ? "* Mọi brand" : esc(b)}</option>`).join("")}</select>
+        <select class="select" id="rBrand">${brands.map(b => `<option value="${esc(b)}">${b === "*" ? "* Mọi brand" : esc(b)}</option>`).join("")}${Object.keys(VBRANDS).map(b => `<option value="${b}">${esc(VBRAND_LABEL[b])}</option>`).join("")}</select>
         <select class="select" id="rRegion"><option value="South">Miền Nam</option><option value="North">Miền Bắc</option><option value="*">Cả 2 miền</option></select>
         <button class="btn btn--primary btn--sm" type="button" id="rAdd">+ Thêm</button></div>
       <div class="card tscroll tablecard"><table class="dtable admintable"><thead><tr><th class="l">TA</th><th class="l">Loại</th><th class="l">Brand</th><th class="l">Miền</th><th></th></tr></thead>
         <tbody>${R.map(x => `<tr><td class="l">${esc(x.ta)}</td><td class="l">${esc(TYPE_LABEL[x.type])}</td><td class="l mono">${esc(x.brand)}</td><td class="l">${esc(REGION_LABEL[x.region])}</td>
           <td><button class="linkbtn" data-rdel="${x.id}">Xóa</button></td></tr>`).join("") || `<tr><td class="l hint" colspan="5">Chưa có dòng nào.</td></tr>`}</tbody></table></div>`;
+    el.querySelector("#rBrand").addEventListener("change", e => { el.querySelector("#rType").disabled = !!VBRANDS[e.target.value]; });
     el.querySelector("#rAdd").addEventListener("click", async () => {
       const v = id => el.querySelector(id).value; if (!v("#rTa")) return toast("Chọn TA.", true);
-      const res = await api("admin_resp_save", { payload: { taId: v("#rTa"), type: v("#rType"), brand: v("#rBrand"), region: v("#rRegion") } });
+      let res = { ok: true };
+      for (const type of VBRANDS[v("#rBrand")] || [v("#rType")]) { if (res.ok) res = await api("admin_resp_save", { payload: { taId: v("#rTa"), type, brand: v("#rBrand"), region: v("#rRegion") } }); }
       if (res.ok) { toast("Đã thêm."); reload(); } else toast(res.error, true);
     });
     el.querySelectorAll("[data-rdel]").forEach(b => b.addEventListener("click", async () => { const res = await api("admin_resp_delete", { id: Number(b.dataset.rdel) }); if (res.ok) reload(); else toast(res.error, true); }));
   }
 
+  // Marketing groups: a name, a code and its brands. People sign in with their own e-mail; Admin ▸ Tài khoản puts each one in a group (dept_code = code).
   function adMkt(el, A, reload) {
     const groups = (A.data.settings.depts || []).map(g => ({ name: g[0] || "", code: g[1] || "", user: g[2] || "", brands: Array.isArray(g[3]) ? g[3] : [] }));
-    const has = u => A.data.profiles.some(p => p.username === u);
+    const people = g => A.data.profiles.filter(p => p.kind === "marketing" && p.active && ((g.code && p.dept === g.code) || (g.user && p.username === g.user)));
     el.innerHTML = `
-      <p class="hint" style="margin-top:0">Marketing đăng nhập bằng cách chọn <b>nhóm brand</b> + mã PIN. Mỗi nhóm chỉ thấy và yêu cầu được cửa hàng thuộc brand của nhóm (để trống = mọi brand).
-        Tài khoản mới có PIN mặc định <b class="mono">123456</b> và phải đổi ở lần đăng nhập đầu.</p>
-      <div id="mkRows">${groups.map((g, i) => mkRow(g, i)).join("")}</div>
-      <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" id="mkAdd">+ Thêm nhóm</button><button class="btn btn--primary btn--sm" type="button" id="mkSave">Lưu & tạo tài khoản còn thiếu</button></div>
+      <p class="hint" style="margin-top:0">Mỗi người Marketing đăng nhập bằng <b>email công ty</b> của mình và chỉ yêu cầu được cho cửa hàng thuộc brand của nhóm (để trống = mọi brand).
+        Thêm người ở <b>Tài khoản ▸ + Thêm tài khoản</b>, loại <b>Marketing</b>, rồi chọn nhóm.</p>
+      <div id="mkRows">${groups.map(mkRow).join("")}</div>
+      <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" id="mkAdd">+ Thêm nhóm</button><button class="btn btn--primary btn--sm" type="button" id="mkSave">Lưu nhóm</button></div>
       <div id="mkMsg"></div>`;
-    function mkRow(g, i) {
-      return `<div class="card pad mkrow" data-i="${i}">
+    function mkRow(g) {
+      const who = people(g);
+      return `<div class="card pad mkrow" data-user="${esc(g.user)}">
         <div class="toolbar" style="margin:0">
-          <label class="field" style="flex:2 1 220px;margin:0"><span class="field__label">Tên nhóm (hiện ở màn hình đăng nhập)</span><input class="input" data-k="name" value="${esc(g.name)}" placeholder="Marketing – Nhóm 1"></label>
-          <label class="field" style="flex:0 1 110px;margin:0"><span class="field__label">Mã</span><input class="input mono" data-k="code" value="${esc(g.code)}" placeholder="MKT1"></label>
-          <label class="field" style="flex:1 1 150px;margin:0"><span class="field__label">Tài khoản ${has(g.user) ? '<span class="hint">· đã tạo</span>' : '<span class="reqmark">· chưa tạo</span>'}</span><input class="input mono" data-k="user" value="${esc(g.user)}" ${has(g.user) ? "readonly" : ""} placeholder="dept-mkt-1"></label>
+          <label class="field" style="flex:2 1 220px;margin:0"><span class="field__label">Tên nhóm</span><input class="input" data-k="name" value="${esc(g.name)}" placeholder="Marketing – Nhóm 1"></label>
+          <label class="field" style="flex:0 1 130px;margin:0"><span class="field__label">Mã</span><input class="input mono" data-k="code" value="${esc(g.code)}" ${who.length ? "readonly" : ""} placeholder="MKT1"></label>
         </div>
         <label class="field" style="margin:10px 0 0"><span class="field__label">Brand của nhóm <span class="en">· mã brand, cách nhau bởi dấu phẩy; để trống = mọi brand</span></span>
           <input class="input mono" data-k="brands" value="${esc(g.brands.join(", "))}" placeholder="GAP, BR, MNG"></label>
+        <p class="hint" style="margin:10px 0 0">${who.length ? `${who.length} người: ${who.map(p => esc(p.name)).join(", ")}` : "Chưa có người trong nhóm."}</p>
       </div>`;
     }
     el.querySelector("#mkAdd").addEventListener("click", () => {
-      const box = el.querySelector("#mkRows"), i = box.children.length;
-      box.insertAdjacentHTML("beforeend", mkRow({ name: "", code: "MKT" + (i + 1), user: "dept-mkt-" + (i + 1), brands: [] }, i));
+      const box = el.querySelector("#mkRows"), used = [...box.querySelectorAll('[data-k="code"]')].map(x => x.value.trim().toUpperCase());
+      let n = 1; while (used.indexOf("MKT" + n) >= 0) n++;
+      box.insertAdjacentHTML("beforeend", mkRow({ name: "", code: "MKT" + n, user: "", brands: [] }));
     });
     el.querySelector("#mkSave").addEventListener("click", async ev => {
-      const known = new Set(A.data.brands.map(b => String(b).toUpperCase())), msg = el.querySelector("#mkMsg"), out = [];
+      const known = new Set(A.data.brands.map(b => String(b).toUpperCase())), msg = el.querySelector("#mkMsg"), bad = [];
       const rows = [...el.querySelectorAll(".mkrow")].map(r => {
         const v = k => r.querySelector(`[data-k="${k}"]`).value.trim();
-        return { name: v("name"), code: v("code").toUpperCase(), user: v("user").toLowerCase(), brands: v("brands").split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean) };
+        return { name: v("name"), code: v("code").toUpperCase(), user: r.dataset.user, brands: v("brands").split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean) };
       }).filter(g => g.name || g.user);
-      const bad = [];
       rows.forEach(g => {
-        if (!g.name || !g.user || !g.code) bad.push((g.name || g.user) + ": thiếu tên / mã / tài khoản");
-        if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(g.user)) bad.push(g.user + ": tài khoản chỉ gồm chữ thường, số, . _ -");
+        if (!g.name || !g.code) bad.push((g.name || g.code || "Nhóm mới") + ": thiếu tên hoặc mã");
         g.brands.filter(b => !known.has(b)).forEach(b => bad.push(g.name + ": brand lạ " + b));
       });
-      if (new Set(rows.map(g => g.user)).size !== rows.length) bad.push("Tên tài khoản bị trùng");
-      if (bad.length) { msg.innerHTML = `<div class="notice notice--err"><span class="notice__icon">!</span><div>${bad.map(esc).join("<br>")}</div></div>`; return; }
+      if (new Set(rows.map(g => g.code)).size !== rows.length) bad.push("Mã nhóm bị trùng");
+      const fail = list => { msg.innerHTML = `<div class="notice notice--err"><span class="notice__icon">!</span><div>${list.map(esc).join("<br>")}</div></div>`; };
+      if (bad.length) { fail(bad); return; }
       const btn = ev.currentTarget; busy(btn, true, "Đang lưu…");
       const res = await api("admin_setting", { key: "depts", value: rows.map(g => [g.name, g.code, g.user, g.brands]) });
-      if (!res.ok) { busy(btn, false); msg.innerHTML = `<div class="notice notice--err"><span class="notice__icon">!</span><div>${esc(res.error)}</div></div>`; return; }
-      for (const g of rows.filter(g => !has(g.user))) {
-        const r = await api("admin_user", { payload: { action: "create", username: g.user, password: "123456", name: g.name, role: "requester", kind: "marketing", dept: g.code } });
-        out.push(r.ok ? `✓ Đã tạo ${g.user} (${g.name}) · PIN 123456` : `✕ ${g.user}: ${r.error}`);
-      }
       busy(btn, false);
-      toast("Đã lưu nhóm Marketing.");
-      A.data = null; renderAdmin(document.getElementById("view"));
-      if (out.length) setTimeout(() => openModal(`<h2 class="modal__title">Tài khoản Marketing</h2><p>${out.map(esc).join("<br>")}</p>
-        <p class="hint">Mỗi nhóm đăng nhập ở <b>Người yêu cầu ▸ Marketing</b>, chọn nhóm, nhập PIN và phải đổi PIN ở lần đầu. Báo PIN mới cho cả nhóm.</p>
-        <div class="modal__actions"><button class="btn btn--primary" data-close>Đóng</button></div>`), 300);
+      if (!res.ok) { fail([res.error]); return; }
+      toast("Đã lưu nhóm Marketing."); reload();
     });
   }
 
@@ -2454,6 +2430,8 @@
 
   // ---------------------------------------------------------------- boot
   document.getElementById("logoutBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; logout(false); });
+  window.PTR_NAV.help = html => openModal(html);
+  document.getElementById("instBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; window.PTR_NAV.start(); });
   document.getElementById("pwBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; openPassword(false); });
   document.getElementById("menuBtn").addEventListener("click", e => { const m = document.getElementById("menu"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
   document.addEventListener("click", e => { if (!e.target.closest(".menuwrap")) document.getElementById("menu").hidden = true; });
@@ -2463,15 +2441,6 @@
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.session) pollCounts(); });
   // the tab bar is redrawn on every tab change: keep its horizontal scroll, and only nudge it if the selected tab is hidden
-  function keepTabsScroll(prev) {
-    const bar = app.querySelector(".tabs"); if (!bar) return;
-    bar.scrollLeft = prev || 0;
-    const sel = bar.querySelector('[aria-selected="true"]'); if (!sel) return;
-    const l = sel.offsetLeft - bar.offsetLeft, r = l + sel.offsetWidth;
-    if (l < bar.scrollLeft) bar.scrollLeft = l - 8;
-    else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 8;
-  }
-  function tabsScroll() { const bar = app.querySelector(".tabs"); return bar ? bar.scrollLeft : 0; }
   (async function boot() {
     if (!CFG.SUPABASE_URL && !window.PTR_SUPABASE_MOCK) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚙</div><div>Chưa cấu hình máy chủ (config.js ▸ SUPABASE_URL / SUPABASE_KEY).</div></div>`; return;

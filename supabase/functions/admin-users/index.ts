@@ -19,7 +19,7 @@ function pin6(): string {
   const a = new Uint32Array(1); crypto.getRandomValues(a);
   return String(100000 + (a[0] % 900000));
 }
-const isPinAccount = (role: string, kind?: string | null) => role === "requester" && kind !== "audit" && kind !== "project";   // Audit + Project Team: company email
+const isPinAccount = (role: string, kind?: string | null) => role === "requester" && kind === "store";   // everyone else signs in with a company email
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -75,10 +75,11 @@ Deno.serve(async (req) => {
   }
 
   if (b.action === "reset") {
-    const { data: p } = await admin.from("profiles").select("id, role, requester_kind").eq("id", b.id).maybeSingle();
+    const { data: p } = await admin.from("profiles").select("id, username, role, requester_kind").eq("id", b.id).maybeSingle();
     if (!p) return fail("Không tìm thấy tài khoản.");
     const password = String(b.password ?? "");
-    if (isPinAccount(p.role, p.requester_kind) ? !/^\d{6}$/.test(password) : password.length < 8) return fail("Mã tạm không hợp lệ.");
+    const pinned = isPinAccount(p.role, p.requester_kind) || (p.requester_kind === "marketing" && !String(p.username).includes("@"));   // old shared Marketing accounts keep a PIN
+    if (pinned ? !/^\d{6}$/.test(password) : password.length < 8) return fail("Mã tạm không hợp lệ.");
     const { error } = await admin.auth.admin.updateUserById(p.id, { password });
     if (error) return fail(error.message);
     await admin.from("profiles").update({ must_change_pw: true }).eq("id", p.id);

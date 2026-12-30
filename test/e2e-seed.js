@@ -23,7 +23,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
     [String(800100 + i), names[i], i === 3 ? "Hà Nội" : "Hồ Chí Minh", i === 3 ? "North" : "South", "09010000" + String(10 + i), String(1000 + i * 111)]);
   const U = {};
   const mk = async (u, pw, role, name, extra = {}) => {
-    const id = (await db.query("insert into auth.users (email, pw) values ($1,$2) returning id", [u + "@pt.acfc.internal", hash(pw)])).rows[0].id; U[u] = id;
+    const id = (await db.query("insert into auth.users (email, pw) values ($1,$2) returning id", [u.includes("@") ? u : u + "@pt.acfc.internal", hash(pw)])).rows[0].id; U[u] = id;
     await db.query(`insert into public.profiles (id, username, display_name, role, requester_kind, store_id, dept_code, region, lead_id, must_change_pw)
       values ($1,$2,$3,$4,$5,(select id from public.stores where name=$6),$7,$8,$9,$10)`, [id, u, name, role, extra.kind || null, extra.store || null, extra.dept || null, extra.region || null, extra.lead ? U[extra.lead] : null, !!extra.must]);
     if (extra.store) await db.query("update public.stores set login=$1 where name=$2", [u, extra.store]);
@@ -38,6 +38,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
   await mk("st-0002", "222222", "requester", "NIKE SAIGON CENTER HCM", { kind: "store", store: "NIKE SAIGON CENTER HCM", region: "South", must: true });
   await mk("audit.south", "audit12345", "requester", "Finance Audit South", { kind: "audit" });
   await mk("dept-mkt", "333333", "requester", "Marketing", { kind: "marketing", dept: "MKT" });
+  await mk("mkt.one@acfc.com.vn", "marketing12345", "requester", "Marketing Mkt One", { kind: "marketing", dept: "MKT1" });
   await mk("pt.ops", "project12345", "requester", "Ops Project Team", { kind: "project" });
   const R = [["loan.mai","store","ODS","South"],["loan.mai","store","NIK","South"],["loan.mai","audit","*","South"],["trang.phan","store","GAP","North"],["trang.phan","marketing","*","*"],["chi.lead","store","*","South"],["chi.lead","sale_project","*","*"]];
   for (const r of R) await db.query("insert into public.responsibilities (ta_id, ticket_type, brand_code, region) values ($1,$2,$3,$4)", [U[r[0]], r[1], r[2], r[3]]);

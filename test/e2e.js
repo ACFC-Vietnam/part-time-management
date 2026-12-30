@@ -20,6 +20,13 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   const snap = async name => page.screenshot({ path: `${__dirname}/shots/${device}-${pad(++shot)}-${name}.png`, fullPage: false });
   const text = () => page.locator("#app").innerText();
   const toastText = async () => (await page.locator("#toast").isVisible()) ? page.locator("#toast").innerText() : "";
+  // menu: a screen is a visible menu item, or a tab inside its group
+  async function tab(k) {
+    await page.waitForSelector("body.has-nav:not(.is-typing)");
+    const at = () => page.locator(`[data-tatab="${k}"], [data-tab="${k}"]`).filter({ visible: true });
+    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : "req"}"]`).filter({ visible: true }).click();
+    await at().first().click();
+  }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); }
   async function loginStore(name, pin) {
     await page.click('[data-group="store"]');
@@ -27,14 +34,19 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
     await page.selectOption("#fBrand", brand); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", name);
     await page.fill("#fPin", pin); await page.click("#loginBtn");
   }
-  async function loginHR(acc, pw) { await page.click('[data-group="ta"]'); await page.fill("#fAcc", acc); await page.fill("#fPw", pw); await page.click("#loginBtn"); await page.waitForSelector(".tabs"); }
+  async function loginHR(acc, pw) { await page.click('[data-group="mail"]'); await page.fill("#fAcc", acc); await page.fill("#fPw", pw); await page.click("#loginBtn"); await page.waitForSelector("body.has-nav #view > *"); }
+  // one day in one calendar, turning the month page when needed (month ends)
+  async function calDay(cal, iso) {
+    for (const nav of ["1", "1", "-1", "-1", "-1", "-1"]) { if (await page.locator(`${cal} [data-day="${iso}"]`).count()) break; const b = page.locator(`${cal} [data-nav="${nav}"]`); if (await b.count() && await b.isEnabled()) await b.click(); }
+    await page.click(`${cal} [data-day="${iso}"]`);
+  }
   async function tapDay(iso) {
     for (let i = 0; i < 3; i++) { if (await page.locator(`#cal [data-day="${iso}"], #bdCal [data-day="${iso}"], #taCal [data-day="${iso}"]`).count()) break; await page.click('[data-nav="1"]'); }
     await page.click(`[data-day="${iso}"]`);
   }
 
   await page.goto(BASE); await page.waitForSelector(".login");
-  ok(/HR LOG IN/i.test(await text()), "login shows HR Log in zone"); await snap("login");
+  ok((await page.locator("[data-group]").count()) === 2 && /Email công ty/.test(await text()), "two ways to sign in: store, e-mail"); ok(await page.locator("#botnav").isHidden() && await page.locator("#topnav").isHidden(), "no menu before sign-in"); await snap("login");
 
   // ---------- store request (urgent + normal day)
   console.log("• store request");
@@ -58,7 +70,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await page.locator(".ftchip").count()) === 0 && !(await text()).includes("FT đang tuyển"), "store does not see full-time count");
   ok((await page.locator(".userow").count()) === 0, "store does not see month usage");
   // a second request, cancelled while pending; stores no longer see Sale Project
-  await page.click('[data-tab="new"]'); await page.waitForSelector("#cal");
+  await tab("new"); await page.waitForSelector("#cal");
   ok((await page.locator("#typeChips").count()) === 0 && !(await text()).includes("Sale Project"), "store has no Sale Project option");
   await page.click('[data-shift="08:00-22:00"]'); await tapDay(D(4)); await page.click('[data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]');
   await page.click("[data-submit2]"); await page.click("#confirmSubmit"); await page.waitForSelector(".success");
@@ -70,11 +82,11 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
 
   // ---------- Sale Project: HRBP sets it up, Project Team requests
   console.log("• Sale Project");
-  await page.click('[data-group="project"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
   await page.waitForSelector(".empty"); ok((await text()).includes("Chưa có Sale Project nào đang mở"), "Project Team: nothing open until HR sets city + location");
   await logout();
   await loginHR("hrbp.trang", "hrbp12345");
-  await page.click('[data-tatab="sp"]'); await page.waitForSelector("#spTable");
+  await tab("sp"); await page.waitForSelector("#spTable");
   ok((await page.locator("#spTable").innerText()).includes("Thiếu địa điểm"), "HR list flags the project without location");
   await page.click('#spTable [data-spedit]'); await page.selectOption("#spC", "Hồ Chí Minh"); await page.fill("#spL", "SECC Q7, Hall B"); await snap("hr-sp-edit");
   await page.click("#spOk"); await page.waitForSelector('#spTable .badge--done');
@@ -82,7 +94,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.fill("#spPosNew", "Kho"); await page.click("#spPosAdd"); await page.click("#spPosSave"); await page.waitForTimeout(600);
   ok((await page.locator("#spPos").innerText()).includes("Kho"), "HRBP adds a position"); await snap("hr-sp");
   await logout();
-  await page.click('[data-group="project"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "pt.ops"); await page.fill("#fPw", "project12345"); await page.click("#loginBtn");
   await page.waitForSelector("#spCards");
   ok((await page.locator('#spCards [data-event][aria-pressed="true"]').count()) === 1, "the only open project is preselected");
   ok((await page.locator("#posChips [data-pos]").count()) === 3, "positions: Cashier, Project Team, Kho");
@@ -115,9 +127,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click("#modalBody [data-close]");
   await page.click(`.req:has-text("${code1}") [data-approve]`); await page.fill("#apNote", "OK, ưu tiên ngày gấp"); await page.click("#apOk");
   await page.waitForTimeout(700); ok((await toastText()).includes("Đã duyệt"), "approved toast");
-  await page.click('[data-tatab="inbox"]'); await page.waitForSelector(".inbox__item"); await snap("hrbp-inbox");
+  await tab("inbox"); await page.waitForSelector(".inbox__item"); await snap("hrbp-inbox");
   ok((await text()).includes("gửi yêu cầu"), "HRBP inbox has submission");
-  await page.click('[data-tatab="dash"]'); await page.waitForSelector(".kpi--urgent"); ok((await text()).includes("Yêu cầu gấp"), "dash urgent KPI"); await snap("hrbp-dash");
+  await tab("dash"); await page.waitForSelector(".kpi--urgent"); ok((await text()).includes("Yêu cầu gấp"), "dash urgent KPI"); await snap("hrbp-dash");
   ok(/còn tuyển FT/.test(await page.locator(".kpi--ft").innerText()) && /FT đang tuyển: 4/.test(await page.locator(".kpi--ft").innerText()) && /100%/.test(await page.locator(".kpi--ft .kpi__value").innerText()), "dash FT tile: 1/1 ticket at a store with open FT = 100%");
   await logout();
 
@@ -132,11 +144,11 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok(/còn 90h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
   await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
   ok(/tối đa 90 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
-  await page.click(`#taCal [data-day="${D(1)}"]`); await page.click(`#taCal [data-day="${D(6)}"]`);
+  await calDay("#taCal", D(1)); await calDay("#taCal", D(6));
   await page.click("#taSave"); await page.waitForSelector(".notice--ok"); ok((await page.locator("#modalBody").innerText()).includes("đã xếp 2 ngày"), "TA saved 2 days"); await snap("ta-saved");
   await page.click("#modalBody [data-close]");
   await logout();
-  await loginHR("trang.phan", "ta123456"); await page.waitForSelector(".tabs");
+  await loginHR("trang.phan", "ta123456"); await page.waitForSelector("body.has-nav #view > *");
   await page.waitForSelector('[data-scope="all"]'); await page.click('[data-scope="all"]'); await page.waitForTimeout(300);
   ok((await text()).includes("OWNDAYS SAIGON CENTER"), "team-mate sees the ODS shift");
   await page.click(`[data-ta-open="${code1}"]`); ok((await page.locator("#modalBody").innerText()).includes("chỉ xem"), "team-mate read-only");
@@ -145,7 +157,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   // ---------- store sees filled, reduces with reason, inbox
   console.log("• store follow-up");
   await loginStore("OWNDAYS SAIGON CENTER HCM", "111111");
-  await page.click('[data-tab="list"]'); await page.waitForSelector(".req");
+  await tab("list"); await page.waitForSelector(".req");
   ok((await text()).includes("Đang tìm 1 người"), "list shows open count after assignment");
   await page.click(`.req:has-text("${code1}") [data-detail]`); await page.waitForSelector(".timeline"); ok((await page.locator("#modalBody").innerText()).includes("NGUYEN THI ANH"), "detail shows assigned name"); await snap("store-detail");
   await page.click("#modalBody [data-close]");
@@ -153,19 +165,19 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   const minus = page.locator(`#modalBody [data-day="${D(1)}"] [data-step="-1"]`);
   await minus.click(); await page.fill("#rdReason", "Nhân viên đi làm lại"); await page.click("#rdSave");
   await page.waitForTimeout(700); ok((await toastText()).includes("hủy 1"), "reduce open slot ok");
-  await page.click('[data-tab="inbox"]'); await page.waitForSelector(".inbox__item"); ok((await text()).includes("duyệt"), "store inbox shows approval"); await snap("store-inbox");
+  await tab("inbox"); await page.waitForSelector(".inbox__item"); ok((await text()).includes("duyệt"), "store inbox shows approval"); await snap("store-inbox");
   await logout();
 
   // ---------- audit pool + marketing
   console.log("• audit + marketing");
-  await page.click('[data-group="audit"]'); await page.fill("#fAcc", "audit.south"); await page.fill("#fPw", "audit12345"); await page.click("#loginBtn");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "audit.south"); await page.fill("#fPw", "audit12345"); await page.click("#loginBtn");
   await page.waitForSelector("#storeList");
   await page.click('[data-store="OWNDAYS PARC MALL HCM"]'); await page.click('[data-store="GAP VCC BA TRIEU HAN"]');
   ok((await text()).includes("tách thành 2 yêu cầu"), "mixed region warning");
   await page.click('[data-unpick="GAP VCC BA TRIEU HAN"]'); await page.click('[data-store="NIKE SAIGON CENTER HCM"]');
   await page.click('[data-shift="08:00-22:00"]'); await tapDay(D(8)); await page.click('[data-reason="Kiểm kê định kỳ"]');
   await page.click("[data-submit2]"); await page.click("#confirmSubmit"); await page.waitForSelector(".success"); ok(true, "audit pool submitted"); await logout();
-  await page.click('[data-group="dept"]'); await page.selectOption("#fDept", "Marketing – Nhóm 1"); await page.fill("#fPin", "333333"); await page.click("#loginBtn"); await page.waitForSelector("#storeList");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "mkt.one@acfc.com.vn"); await page.fill("#fPw", "marketing12345"); await page.click("#loginBtn"); await page.waitForSelector("#storeList");
   ok(!(await page.locator("#storeList").innerText()).includes("NIKE"), "marketing group 1 sees only its brands");
   await page.selectOption("#storeBrand", "GAP"); await page.click('[data-store="GAP VCC BA TRIEU HAN"]');
   await page.click('[data-shift="09:00-17:00"]'); await tapDay(D(9)); await page.click('[data-reason="Sự kiện / Activation / Booth"]');
@@ -176,46 +188,54 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await loginHR("hrbp.trang", "hrbp12345"); await page.waitForSelector(".req");
   await page.click('.req:has-text("Marketing") [data-reject]'); await page.fill("#rpText", "Sự kiện đã có agency lo"); await page.click("#rpOk"); await page.waitForTimeout(600);
   ok((await toastText()).includes("Đã từ chối"), "reject ok");
-  await page.click('[data-tatab="backdate"]'); await page.waitForSelector("#bdCal");
+  await tab("backdate"); await page.waitForSelector("#bdCal");
   await page.selectOption("#bdStore", "OWNDAYS SAIGON CENTER HCM"); await page.selectOption("#bdS", "09:00"); await page.selectOption("#bdE", "17:00");
-  await page.click(`#bdCal [data-day="${D(-2)}"]`); await page.click('#bdReasons [data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]');
+  await calDay("#bdCal", D(-2)); await page.click('#bdReasons [data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]');
   await page.click("#bdGo"); await page.waitForTimeout(500); ok((await page.locator("#bdErr").innerText()).includes("email"), "backdate needs email ref");
   await page.fill("#bdRef", "Email 14/12 ODS SGC"); await page.click("#bdGo"); await page.waitForTimeout(700); ok((await toastText()).includes("slot chuyển cho TA"), "backdate created"); await snap("hrbp-backdate");
   await logout();
 
   // ---------- Admin
   console.log("• admin");
-  await loginHR("admin", "admin12345"); await page.click('[data-tatab="admin"]'); await page.waitForSelector(".admintable"); await snap("admin-users");
+  await loginHR("admin", "admin12345"); await tab("admin:users"); await page.waitForSelector(".admintable"); await snap("admin-users");
   await page.click("#uNew"); await page.fill("#fU", "new.ta@acfc.com.vn"); await page.fill("#fN", "New TA"); await page.selectOption("#fR", "ta"); await page.selectOption("#fL", { label: "Nguyen Lan Chi" });
   const tmp = await page.inputValue("#fP"); await page.click("#fOk"); await page.waitForTimeout(700); ok((await text()).includes("new.ta@acfc.com.vn"), "admin created TA with company email");
-  await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Chưa có người phụ trách"), "coverage gaps listed"); await snap("admin-resp");
+  await tab("admin:resp"); await page.waitForSelector("#rAdd"); ok((await text()).includes("Chưa có người phụ trách"), "coverage gaps listed"); await snap("admin-resp");
   await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rType", "store"); await page.selectOption("#rBrand", "TOM"); await page.selectOption("#rRegion", "South");
   await page.click("#rAdd"); await page.waitForTimeout(600); ok((await text()).includes("TOM"), "responsibility added");
-  await page.click('[data-sec="mkt"]'); await page.waitForSelector("#mkSave"); await snap("admin-mkt");
-  ok((await page.locator("#adBody").innerText()).includes("chưa tạo"), "group 2 account not created yet");
-  await page.click("#mkSave"); await page.waitForSelector("#modalBody >> text=dept-mkt-2"); ok(true, "group 2 account created with 123456"); await page.click("#modalBody [data-close]");
-  ok((await page.locator('[data-sec="events"]').count()) === 0 && (await page.locator('[data-tatab="sp"]').count()) === 1, "Sale Project moved from Admin to its own HR tab");
-  await page.click('[data-sec="reasons"]'); await page.waitForSelector(".admintable"); await snap("admin-reasons");
-  await page.click('[data-sec="settings"]'); await page.waitForSelector("[data-set]"); await snap("admin-settings");
-  await page.click('[data-sec="sync"]'); await page.waitForSelector(".admintable"); await snap("admin-sync");
+  await page.selectOption("#rTa", { label: "New TA" }); await page.selectOption("#rBrand", "OFFICE"); await page.selectOption("#rRegion", "South");
+  ok(await page.locator("#rType").isDisabled(), "OFFICE picks its own request types"); await page.click("#rAdd"); await page.waitForTimeout(900);
+  const offRows = await page.locator(".admintable tbody tr", { hasText: "OFFICE" }).allInnerTexts(); ok(offRows.length === 3 && ["Audit", "Marketing", "Sale Project"].every(x => offRows.join().includes(x)), "OFFICE = Audit + Marketing + Sale Project rows"); await snap("admin-office");
+  await tab("admin:mkt"); await page.waitForSelector("#mkSave"); await snap("admin-mkt");
+  ok(/2 người: /.test(await page.locator("#mkRows").innerText()) && (await page.locator("#mkRows").innerText()).includes("Chưa có người"), "groups list their people");
+  await page.click("#mkAdd"); await page.locator('.mkrow [data-k="name"]').last().fill("Marketing – Nhóm 3"); await page.locator('.mkrow [data-k="brands"]').last().fill("NIK"); await page.click("#mkSave"); await page.waitForTimeout(700);
+  ok((await page.locator(".mkrow").count()) === 3 && (await toastText()).includes("Đã lưu nhóm"), "new Marketing group saved without an account");
+  await tab("admin:users"); await page.click("#uNew"); await page.selectOption("#fR", "requester"); await page.selectOption("#fK", "marketing");
+  ok(await page.locator("#fD").isVisible() && (await page.locator("#fULabel").innerText()).includes("Email công ty"), "Marketing person: e-mail + group list");
+  await page.fill("#fU", "mkt.three@acfc.com.vn"); await page.fill("#fN", "Mkt Three"); await page.selectOption("#fD", "MKT3"); const mkPw = await page.inputValue("#fP"); await page.click("#fOk"); await page.waitForTimeout(700);
+  ok((await text()).includes("mkt.three@acfc.com.vn"), "admin created a Marketing person");
+  ok((await page.locator('[data-sec="events"]').count()) === 0 && (await page.locator('[data-navgroup="req"]').count()) === 2, "Sale Project is in the request group, not Admin");
+  await tab("admin:reasons"); await page.waitForSelector(".admintable"); await snap("admin-reasons");
+  await tab("admin:settings"); await page.waitForSelector("[data-set]"); await snap("admin-settings");
+  await tab("admin:sync"); await page.waitForSelector(".admintable"); await snap("admin-sync");
   // bulk import: one TA Lead + one TA with coverage, one bad row first
-  await page.click('[data-sec="users"]'); await page.waitForSelector("#uBulk"); await page.click("#uBulk");
+  await tab("admin:users"); await page.waitForSelector("#uBulk"); await page.click("#uBulk");
   await page.fill("#bkText", "Email\tHọ tên\tVai trò\tMiền\tEmail TA Lead\tPhụ trách\nlead.north@acfc.com.vn\tLead North\tTA Lead\tNorth\t\t*\nx@gmail.com\tBad\tTA\tNorth\t\tGAP");
   await page.waitForTimeout(400); ok(await page.locator("#bkGo").isDisabled() && (await page.locator("#bkPreview").innerText()).includes("không phải email công ty"), "bulk: bad row blocks import");
-  await page.fill("#bkText", "Email\tHọ tên\tVai trò\tMiền\tEmail TA Lead\tPhụ trách\nlead.north@acfc.com.vn\tLead North\tTA Lead\tNorth\t\t*\nduyen.vu@acfc.com.vn\tVu Thi Duyen\tTA\tBắc\tlead.north@acfc.com.vn\tGAP, ODS, AUDIT");
+  await page.fill("#bkText", "Email\tHọ tên\tVai trò\tMiền\tEmail TA Lead\tPhụ trách\nlead.north@acfc.com.vn\tLead North\tTA Lead\tNorth\t\t*\nduyen.vu@acfc.com.vn\tVu Thi Duyen\tTA\tBắc\tlead.north@acfc.com.vn\tGAP, ODS, OFFICE, STORE");
   await page.waitForTimeout(400); await snap("admin-bulk-preview"); ok((await page.locator("#bkGo").innerText()).includes("Tạo 2"), "bulk: preview ready");
   await page.click("#bkGo"); await page.waitForSelector('a[download="ta-accounts.csv"]'); ok((await page.locator("#modalBody").innerText()).includes("Đã tạo 2"), "bulk: 2 accounts created");
   await page.click("#modalBody [data-close]"); await page.waitForSelector("#uBulk");
   ok((await text()).includes("duyen.vu@acfc.com.vn") && (await text()).includes("Lead North"), "bulk: accounts listed with lead");
-  await page.click('[data-sec="resp"]'); await page.waitForSelector("#rAdd"); ok((await text()).includes("Vu Thi Duyen"), "bulk: coverage rows added");
-  await page.click('[data-sec="users"]'); await page.waitForSelector("#uStores");
+  await tab("admin:resp"); await page.waitForSelector("#rAdd"); ok((await text()).includes("Vu Thi Duyen"), "bulk: coverage rows added");
+  await tab("admin:users"); await page.waitForSelector("#uStores");
   await page.click("#uStores"); await page.click('[name="pinMode"][value="shared"]'); await page.fill("#sharedPin", "246810"); await page.click("#bsGo"); await page.waitForSelector('a[download="store-pins.csv"]');
   ok((await page.locator("#modalBody").innerText()).includes("Đã tạo 4 tài khoản"), "bulk store accounts"); await page.click("#modalBody [data-close]");
   await logout();
   // new TA: forced change on first login
-  await page.click('[data-group="ta"]'); await page.fill("#fAcc", "new.ta@acfc.com.vn"); await page.fill("#fPw", tmp); await page.click("#loginBtn");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "new.ta@acfc.com.vn"); await page.fill("#fPw", tmp); await page.click("#loginBtn");
   await page.waitForSelector("#pwNew"); await snap("force-change");
-  await page.fill("#pwNew", "newpassword1"); await page.fill("#pwNew2", "newpassword1"); await page.click("#pwOk"); await page.waitForSelector(".tabs");
+  await page.fill("#pwNew", "newpassword1"); await page.fill("#pwNew2", "newpassword1"); await page.click("#pwOk"); await page.waitForSelector("body.has-nav #view > *");
   ok((await text()).includes("Ca cần xếp"), "new TA lands on shifts after change"); await logout();
   await loginHR("new.ta@acfc.com.vn", "newpassword1"); ok(true, "new password works"); await logout();
 
@@ -224,10 +244,14 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "ODS"); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", "OWNDAYS PARC MALL HCM");
   await page.fill("#fPin", "246810"); await page.click("#loginBtn"); await page.waitForSelector("#pwNew"); ok(true, "shared default PIN logs in + forced change");
   await page.click("#pwOut"); await page.waitForSelector(".login");
-  // Marketing group 2: default PIN 123456 then forced change
+  // a Marketing person signs in with e-mail, sets a password, sees only the group's brands; a store account is sent to the store screen
   await page.reload(); await page.waitForSelector(".login");
-  await page.click('[data-group="dept"]'); await page.selectOption("#fDept", "Marketing – Nhóm 2"); await page.fill("#fPin", "123456"); await page.click("#loginBtn");
-  await page.waitForSelector("#pwNew"); ok(true, "marketing group 2 logs in with 123456 + must change"); await page.click("#pwOut"); await page.waitForSelector(".login");
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "mkt.three@acfc.com.vn"); await page.fill("#fPw", mkPw); await page.click("#loginBtn"); await page.waitForSelector("#pwNew");
+  ok(/8 ký tự/.test(await page.locator("#modalBody").innerText()), "Marketing person sets a password, not a PIN");
+  await page.fill("#pwNew", "marketing333"); await page.fill("#pwNew2", "marketing333"); await page.click("#pwOk"); await page.waitForSelector("#storeList");
+  const mk3 = await page.locator("#storeList").innerText(); ok(mk3.includes("NIKE") && !mk3.includes("OWNDAYS"), "group 3 person sees only NIKE"); await logout();
+  await page.click('[data-group="mail"]'); await page.fill("#fAcc", "st-0001"); await page.fill("#fPw", "111111"); await page.click("#loginBtn"); await page.waitForSelector("#loginErr:not([hidden])");
+  ok((await page.locator("#loginErr").innerText()).includes("tài khoản cửa hàng"), "store account refused at the e-mail sign-in"); await page.reload(); await page.waitForSelector(".login");
   // ---------- store PIN forced change
   await loginStore("NIKE SAIGON CENTER HCM", "222222"); await page.waitForSelector("#pwNew");
   await page.fill("#pwNew", "12345"); await page.fill("#pwNew2", "12345"); await page.click("#pwOk"); ok((await page.locator("#pwErr").innerText()).includes("6 chữ số"), "PIN must be 6 digits");
@@ -254,7 +278,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.waitForSelector("#fgMsg.notice--ok"); ok(/Đã gửi yêu cầu tới Admin/.test(await page.locator("#fgMsg").innerText()), "forgot PIN sent to Admin"); await snap("forgot");
   await page.click("#modalBody [data-close]");
   await page.click("#backGroup"); await loginHR("admin", "admin12345");
-  await page.click('[data-tatab="inbox"]'); await page.waitForSelector('[data-go="admin"]');
+  await tab("inbox"); await page.waitForSelector('[data-go="admin"]');
   ok(/xin đặt lại/.test(await page.locator('[data-go="admin"]').innerText()), "admin to-do shows reset request");
   await page.click('[data-go="admin"]'); await page.waitForSelector("#rsBox .personrow"); await snap("admin-resets");
   ok((await page.locator("#rsBox").innerText()).includes("Quản lý mới nhận ca"), "admin sees the request with its note");
@@ -265,9 +289,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   console.log("• TA theo ca / theo người");
   await loginHR("hrbp.trang", "hrbp12345"); await page.waitForSelector(".req");
   await page.click('.req:has-text("AUDIT POOL") [data-approve]'); await page.click("#apOk"); await page.waitForTimeout(700);
-  await page.click('[data-tatab="backdate"]'); await page.waitForSelector("#bdCal");
+  await tab("backdate"); await page.waitForSelector("#bdCal");
   await page.selectOption("#bdStore", "NIKE SAIGON CENTER HCM"); await page.selectOption("#bdS", "14:00"); await page.selectOption("#bdE", "22:00");
-  await page.click(`#bdCal [data-day="${D(-1)}"]`); await page.click(`#bdCal [data-day="${D(0)}"]`);
+  await calDay("#bdCal", D(-1)); await calDay("#bdCal", D(2));   // not today: the shift may already have started
   await page.click('#bdReasons [data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]'); await page.fill("#bdRef", "Email NIKE SGC"); await page.click("#bdGo"); await page.waitForTimeout(700);
   await logout();
   await loginHR("loan.mai", "ta123456"); await page.waitForSelector("[data-slot]");

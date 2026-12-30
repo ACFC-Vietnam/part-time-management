@@ -78,10 +78,18 @@ function machineCsv() {
   const snap = async n => page.screenshot({ path: `${__dirname}/shots/att-${device}-${String(++shot).padStart(2, "0")}-${n}.png`, fullPage: true });
   const app = () => page.locator("#app").innerText();
   const waitToast = async re => { await page.waitForFunction(r => { const t = document.getElementById("toast"); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 15000 }).catch(() => {}); return page.locator("#toast").innerText(); };
-  async function loginHR(acc) { await page.goto(BASE); await page.waitForSelector(".login"); await page.click('[data-group="ta"]'); await page.fill("#fAcc", acc); await page.fill("#fPw", "Test1234!"); await page.click("#loginBtn"); await page.waitForSelector(".tabs"); }
+  async function loginHR(acc) { await page.goto(BASE); await page.waitForSelector(".login"); await page.click('[data-group="mail"]'); await page.fill("#fAcc", acc); await page.fill("#fPw", "Test1234!"); await page.click("#loginBtn"); await page.waitForSelector("body.has-nav:not(.is-typing) #view > *"); }
+  // menu: a screen is a visible menu item, or a tab inside its group
+  async function tabKey(k) {
+    await page.waitForSelector("body.has-nav:not(.is-typing)");
+    const at = () => page.locator(`[data-tatab="${k}"], [data-tab="${k}"]`).filter({ visible: true });
+    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : "req"}"]`).filter({ visible: true }).click();
+    await at().first().click();
+  }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); await page.evaluate(() => localStorage.clear()); await page.goto(BASE); await page.waitForSelector(".login"); }
   let t;
-  const tab = async label => { await page.click(`.tab:has-text("${label}")`); await page.waitForTimeout(400); };
+  const KEYS = { "Chấm công": "att", "Bảng công": "att", "Tổng hợp giờ": "people", "Bảng lương": "payroll", "Cài đặt lương": "attadmin", "Việc cần làm": "inbox", "Dashboard": "dash", "Ca cần xếp": "shifts" };
+  const tab = async label => { await tabKey(KEYS[label] || label); await page.waitForTimeout(400); };
 
   console.log("• TA Lead uploads 01–15/12");
   await loginHR("lead@acfc.com.vn");
@@ -151,7 +159,7 @@ function machineCsv() {
 
   console.log("• Store verifies");
   await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "ODS"); await page.selectOption("#fCity", "Hồ Chí Minh");
-  await page.selectOption("#fStore", "OWNDAYS SAIGON CENTER HCM"); await page.fill("#fPin", "123456"); await page.click("#loginBtn"); await page.waitForSelector(".tabs");
+  await page.selectOption("#fStore", "OWNDAYS SAIGON CENTER HCM"); await page.fill("#fPin", "123456"); await page.click("#loginBtn"); await page.waitForSelector("body.has-nav:not(.is-typing) #view > *");
   await tab("Bảng công"); await page.waitForSelector("[data-period]"); await snap("store-periods");
   await page.click("[data-period]"); await page.waitForSelector(".atbatches"); await page.click(".atbatches tbody tr"); await page.waitForSelector(".atlines");
   t = await app(); ok(!/Tạm tính/.test(t) && /Xác nhận bảng công/.test(t), "store sees its timesheet without pay");
@@ -198,8 +206,8 @@ function machineCsv() {
 
   console.log("• C&B, Admin");
   await loginHR("cb@acfc.com.vn");
-  const tabs = await page.locator(".tab").allInnerTexts();
-  ok(tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
+  const tabs = await page.locator(".nav__item").filter({ visible: true }).allInnerTexts();
+  ok(tabs.length === 4 && tabs.join("|").includes("Chấm công") && tabs.join("|").includes("Bảng lương") && !tabs.join("|").includes("Duyệt yêu cầu"), "C&B sees only its tabs", tabs);
   await tab("Chấm công"); await page.click("[data-period]"); await page.waitForSelector(".atbatches");
   ok((await page.locator(".atbatches tbody tr").count()) === 1, "C&B sees only the confirmed timesheet");
   await tab("Bảng lương"); await page.click("[data-export]"); await page.waitForSelector("#exGo");
@@ -207,7 +215,7 @@ function machineCsv() {
   await page.click("#exGo"); ok(/Chưa cấu hình Apps Script/.test(await waitToast(/Apps Script/)), "export asks for the Apps Script address");
   await page.keyboard.press("Escape");
   await logout();
-  await loginHR("admin@acfc.com.vn"); await tab("Lương & chấm công"); await page.waitForSelector("[data-sec]");
+  await loginHR("admin@acfc.com.vn"); await tab("Cài đặt lương"); await page.waitForSelector("[data-sec]");
   for (const s of ["settings", "rates", "mult", "cycles", "machines", "malls"]) { await page.click(`[data-sec="${s}"]`); await page.waitForTimeout(250); await snap("admin-" + s); }
   await page.click('[data-sec="rates"]'); ok(/28\.000 đ/.test(await app()) && /Quảng Ninh/.test(await app()), "rates table shows default 28K and QNI 30K");
   await page.click('[data-sec="mult"]'); await page.fill("#hdD", "2027-02-06"); await page.fill("#hdN", "Tết Nguyên Đán"); await page.click("#hdAdd");
@@ -216,7 +224,7 @@ function machineCsv() {
   // the tab bar keeps its scroll position when a tab is picked (phone: the bar scrolls sideways)
   await page.evaluate(() => { const b = document.querySelector(".tabs"); b.scrollLeft = b.scrollWidth; });
   const before = await page.evaluate(() => document.querySelector(".tabs").scrollLeft);
-  await page.click('.tab:has-text("Lương & chấm công")'); await page.waitForTimeout(300);
+  await page.click('.tab:has-text("Cài đặt lương")'); await page.waitForTimeout(300);
   const after = await page.evaluate(() => document.querySelector(".tabs").scrollLeft);
   ok(before === 0 || after > 0, "tab bar keeps its scroll position", { before, after });
 

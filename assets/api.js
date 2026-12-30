@@ -49,20 +49,13 @@
       const s = pm.stores.find(x => x[2] === body.store);
       if (!s || !s[3]) return { ok: false, error: "Cửa hàng chưa có tài khoản. Vui lòng liên hệ HR." };
       username = s[3]; secret = String(body.pin || "");
-    } else if (body.role === "dept") {
-      const d = (pm.depts || []).find(x => x[0] === body.dept);
-      if (!d) return { ok: false, error: "Không tìm thấy bộ phận." };
-      username = d[2]; secret = String(body.pin || "");
     } else { username = body.account; secret = String(body.password || ""); }
     const { error } = await client().auth.signInWithPassword({ email: emailOf(username), password: secret });
     if (error) return { ok: false, error: tr(error.message) };
     const s = await rpc("pt_session");
     if (!s.ok) { await client().auth.signOut(); return s; }
-    if (body.expect === "hr" && ["store", "audit", "dept", "project"].indexOf(s.session.role) >= 0) {
-      await client().auth.signOut(); return { ok: false, error: "Tài khoản này là tài khoản yêu cầu. Vui lòng đăng nhập ở khu vực Người yêu cầu." };
-    }
-    if (body.expect === "requester" && ["store", "audit", "dept", "project"].indexOf(s.session.role) < 0) {
-      await client().auth.signOut(); return { ok: false, error: "Tài khoản HR vui lòng đăng nhập ở khu vực HR Log in." };
+    if (body.role === "staff" && s.session.role === "store") {                 // one e-mail sign-in for every other role; stores use their PIN screen
+      await client().auth.signOut(); return { ok: false, error: "Đây là tài khoản cửa hàng. Vui lòng quay lại và chọn “Cửa hàng”." };
     }
     return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 30 };
   }
@@ -174,7 +167,7 @@
     export_url_save: b => rpc("pt_att_export_url_save", { url: b.url || "" }),
     // the payroll Excel is built by an Apps Script web app (full CCCD / bank details never reach Supabase or this site's data)
     export_file: async b => {
-      if (!b.url) return { ok: false, error: "Chưa cấu hình Apps Script xuất Excel (Admin ▸ Lương & chấm công ▸ Cài đặt)." };
+      if (!b.url) return { ok: false, error: "Chưa cấu hình Apps Script xuất Excel (Chấm công ▸ Cài đặt lương ▸ Cài đặt)." };
       const { data } = await client().auth.getSession();
       const token = data && data.session && data.session.access_token;
       try {
