@@ -83,7 +83,7 @@ function machineCsv() {
   async function tabKey(k) {
     await page.waitForSelector("body.has-nav:not(.is-typing)");
     const at = () => page.locator(`[data-tatab="${k}"], [data-tab="${k}"]`).filter({ visible: true });
-    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : "req"}"]`).filter({ visible: true }).click();
+    if (!(await at().count())) await page.locator(`[data-navgroup="${k.startsWith("admin:") ? "admin" : ["att", "people", "payroll", "attadmin"].includes(k) ? "att" : ["dash", "headcount"].includes(k) ? "dash" : "req"}"]`).filter({ visible: true }).click();
     await at().first().click();
   }
   async function logout() { await page.click("#menuBtn"); await page.click("#logoutBtn"); await page.waitForSelector(".login"); await page.evaluate(() => localStorage.clear()); await page.goto(BASE); await page.waitForSelector(".login"); }

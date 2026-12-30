@@ -925,5 +925,5 @@
     }));
   }
 
-  window.PTR_ATT = { render, openBatch, dashCard };
+  window.PTR_ATT = { render, openBatch, dashCard, loadXlsx };
 })();
