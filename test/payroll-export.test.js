@@ -54,16 +54,16 @@ function load(stubs) { const ctx = vm.createContext(Object.assign({ console, JSO
   ok(s1.rows.length === data.people.length + 1 && s1.rows.every(r => r.length === s1.header.length), "sheet 1: one row per person + total, all rows full width");
   ok(s1.bg.length === s1.rows.length && s1.bg.every(r => r.length === s1.header.length), "sheet 1 background grid matches");
   const r101 = s1.rows.find(r => r[0] === "800101"), r103 = s1.rows.find(r => r[0] === "800103"), r104 = s1.rows.find(r => r[0] === "800104");
-  ok(r101 && r101[2] === "0901234567" && r101[4] === "079201012345" && r101[6] === "0123456789" && r101[16] === "", "clean person: phone 0…, CCCD text, # stripped, no note", r101);
-  ok(r103 && /Không có trong PT DB/.test(r103[16]), "person missing from PT DB is noted", r103 && r103[16]);
-  ok(r104 && /ký tự lạ/.test(r104[16]), "bad account number is noted", r104 && r104[16]);
+  ok(r101 && r101[2] === "0901234567" && r101[4] === "079201012345" && r101[6] === "0123456789" && r101[17] === "", "clean person: phone 0…, CCCD text, # stripped, no note", r101);
+  ok(r103 && /Không có trong PT DB/.test(r103[17]), "person missing from PT DB is noted", r103 && r103[17]);
+  ok(r104 && /ký tự lạ/.test(r104[17]), "bad account number is noted", r104 && r104[17]);
   const i101 = s1.rows.indexOf(r101), i103 = s1.rows.indexOf(r103);
   ok(s1.bg[i101].every(c => c === null) && s1.bg[i103][4] === "#FDE2E1", "highlights only on problem cells");
   ok(built.missing >= 2, "missing count", built.missing);
   const total = s1.rows[s1.rows.length - 1], sumPay = data.people.reduce((a, p) => a + Math.round(Number(p.pay)), 0);
-  ok(total[14] === sumPay && /Tổng/.test(total[1]), "total row adds up pay", { total: total[14], sumPay });
+  ok(total[15] === sumPay && /Tổng/.test(total[1]), "total row adds up pay", { total: total[15], sumPay });
   ok(!s2.header.includes("CCCD") && !s2.header.some(h => /Số TK|Ngân hàng|SĐT/.test(h)), "sheet 2 has no CCCD / bank / phone");
-  ok(s2.rows.some(r => /^Cộng /.test(r[0])) && s2.rows[s2.rows.length - 1][0] === "Tổng cộng" && s2.rows[s2.rows.length - 1][9] === sumPay, "sheet 2 subtotals per store and grand total match");
+  ok(s2.rows.some(r => /^Cộng /.test(r[0])) && s2.rows[s2.rows.length - 1][0] === "Tổng cộng" && s2.rows[s2.rows.length - 1][10] === sumPay, "sheet 2 subtotals per store and grand total match");
 
   // ---------------------------------------------------------------- whole doPost flow with Google stand-ins
   const calls = { log: null, trashed: [], folderFiles: [], sheets: {} };

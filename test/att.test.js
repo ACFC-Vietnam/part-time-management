@@ -26,7 +26,7 @@ async function seed() {
     delete from public.holidays_dated; update public.settings set value = '90' where key = 'max_hours_month';
     update public.settings set value = '30' where key = 'att_reach_before_min'; update public.settings set value = '240' where key = 'att_reach_after_min';
     update public.settings set value = '30' where key = 'att_b2b_gap_min'; update public.settings set value = '14' where key = 'att_reg_guard_days';`);
-  await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0019_pay_rules.sql", "utf8"));   // truncating profiles cascades to the pay tables
+  await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0019_pay_rules.sql", "utf8")); await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0036_policy_2027.sql", "utf8"));   // truncating profiles cascades to the pay tables
   await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, mall_name, login) values
     ('OWNDAYS SAIGON CENTER HCM','ODS','OWNDAYS','Hồ Chí Minh','South','SGCMAL','SAIGON CENTRE','store-ods-sgc'),
     ('NIKE SAIGON CENTER HCM','NIK','NIKE','Hồ Chí Minh','South',null,'SAIGON CENTRE','store-nik-sgc'),

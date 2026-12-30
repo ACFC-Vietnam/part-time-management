@@ -1,0 +1,27 @@
+// Walkthrough of the 2027 policy screens (0036). node e2e-policy.js desktop|phone (after e2e-seed.js)
+const { chromium } = require("playwright"), { Client } = require("pg"), fs = require("fs");
+const phone = process.argv[2] === "phone", dev = phone ? "phone" : "desktop"; let pass = 0, fail = 0;
+const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log("  ✗", n, String(typeof x === "string" ? x : JSON.stringify(x)).slice(0, 400)); } };
+(async () => {
+  const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" }); await db.connect(); const q = async (s, a) => (await db.query(s, a)).rows;
+  await db.query("delete from public.pay_rates where true"); await db.query("update public.settings set value='0' where key='pay_threshold'"); await db.query("delete from public.holidays_dated where true");
+  for (const f of ["0019_pay_rules.sql", "0036_policy_2027.sql"]) await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/" + f, "utf8"));
+  const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] }), errs = [];
+  const page = async () => { const c = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: "vi-VN" }); await c.route("https://fonts.googleapis.com/**", r => r.fulfill({ body: "", contentType: "text/css" })); const p = await c.newPage(); p.on("pageerror", e => errs.push(e.message)); p.on("dialog", d => d.accept()); await p.goto("http://localhost:8787/"); return p; };
+  const mail = async (acc, pw) => { const p = await page(); await p.click('[data-group="mail"]'); await p.fill("#fAcc", acc); await p.fill("#fPw", pw); await p.click("#loginBtn"); await p.waitForSelector("body.has-nav:not(.is-typing) #view > *"); return p; };
+  const tab = async (p, k) => { const at = () => p.locator(`[data-tatab="${k}"]`).filter({ visible: true }); if (!(await at().count())) for (const g of await p.locator("[data-navgroup]").filter({ visible: true }).all()) { await g.click(); await p.waitForTimeout(200); if (await at().count()) break; } await at().first().click(); await p.waitForTimeout(600); };
+  const snap = (p, n) => p.screenshot({ path: `${__dirname}/shots/pol-${dev}-${n}.png`, fullPage: true });
+  await db.query("update public.profiles set role='cb_lead' where username='hrbp.trang'");
+  const p = await mail("hrbp.trang", "hrbp12345"); await tab(p, "attadmin"); await p.click('[data-sec="rates"]'); await p.waitForTimeout(400);
+  const t = (await p.locator("#adBody").innerText()).replace(/\s+/g, " "); for (const x of ["28.000", "36.000", "56.000", "70.000", "75.000", "120.000", "140.000", "50.000", "Optician"]) ok(t.includes(x), "price list shows " + x, t); await snap(p, "1-rates");
+  await p.locator("tr", { hasText: "khu vực khác" }).locator("[data-rt]").click(); ok(await p.inputValue("#rtNi") === "36000" && await p.inputValue("#rtAl") === "50000", "edit form filled"); await snap(p, "2-rate-form"); await p.fill("#rtNi", "36500"); await p.click("#rtS"); await p.waitForSelector("#modal", { state: "hidden" }); await p.waitForTimeout(500);
+  ok((await q("select rate_night n, rate_hol h, night_allow a from public.pay_rates where note like '%khu vực khác'"))[0].n === 36500, "saved"); await db.query("update public.pay_rates set rate_night=36000 where rate_night=36500");
+  await p.click('[data-sec="mult"]'); await p.waitForSelector("#hdT"); await p.fill("#hdD", "2027-02-05"); await p.locator("#hdD").dispatchEvent("change"); ok(await p.inputValue("#hdT") === "2027-02-05", "end date follows the start"); await p.fill("#hdT", "2027-02-11"); await p.fill("#hdN", "Tết Nguyên Đán"); await p.click("#hdAdd"); await p.waitForTimeout(900);
+  ok((await q("select count(*)::int n from public.holidays_dated"))[0].n === 7, "7 days saved"); const h = await p.locator("#adBody").innerText(); ok(/05\/02\/2027 → 11\/02\/2027\s*· 7 ngày/.test(h), "shown as one line", h.slice(-300)); await p.locator("#hdD").scrollIntoViewIfNeeded(); await snap(p, "3-holidays");
+  await p.locator("[data-hddel]").click(); await p.waitForTimeout(900); ok((await q("select count(*)::int n from public.holidays_dated"))[0].n === 0, "whole period removed");
+  await p.click('[data-sec="settings"]'); await p.waitForTimeout(300); ok(await p.inputValue('[data-set="max_hours_month_hl"]') === "84" && await p.inputValue('[data-set="pay_threshold"]') === "2530000", "limits on the settings screen"); await snap(p, "4-settings");
+  await db.query("update public.profiles set role='hrbp' where username='hrbp.trang'");
+  // OWNDAYS store
+  const s = await page(); await s.click('[data-group="store"]'); await s.selectOption("#fBrand", "ODS"); await s.selectOption("#fCity", "Hồ Chí Minh"); await s.selectOption("#fStore", "OWNDAYS SAIGON CENTER HCM"); await s.fill("#fPin", process.env.PIN || "111111"); await s.click("#loginBtn"); await s.waitForSelector("#optBox [data-opt]"); ok(await s.locator('#optBox [data-opt=""]').getAttribute("aria-pressed") === "true", "Sales preselected"); await s.click('[data-opt="Optician"]'); ok(await s.locator('[data-opt="Optician"]').getAttribute("aria-pressed") === "true", "Optician picked"); await snap(s, "5-optician");
+  ok(!errs.length, "no page errors", errs); console.log(`${dev}: ${pass} passed, ${fail} failed`); await db.end(); await b.close(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -585,6 +585,9 @@ body.has-selbar #view { padding-bottom: 90px; }
 .atform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
 .atform .input { flex: 1 1 180px; width: auto; }
 .atform .btn { flex: 0 0 auto; }
+.holtable td { white-space: normal !important; }
+.athol { align-items: flex-end; } .athol .field { margin: 0; flex: 0 1 170px; } .athol .athol__n { flex: 1 1 220px; } .athol .input { width: 100%; }
+@media (max-width: 640px) { .athol .field { flex: 1 1 130px; } .athol .athol__n { flex: 1 1 100%; } }
 .dtable tr.lv-red td { background: var(--err-50); }
 .dtable tr.lv-amber td { background: var(--warn-50); }
 .notice.atn { display: block; }
@@ -819,6 +822,8 @@ body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h
 }
 @media (max-width: 720px) { .listhead { flex-wrap: wrap; } .listhead > :first-child { flex: 1 1 100%; } .listhead > :not(:first-child) { margin-top: 0; } }
 @media (min-width: 1100px) { .kpis, .kpis--6 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+
+#optBox .section { border-bottom: 1px solid var(--line); }
 
 /* full-time headcount (assets/hc.js) */
 .hcrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; padding: 7px 11px; border: 0; border-radius: 10px; background: #F4F1EE; font: inherit; font-size: 13px; color: var(--ink); text-align: left; font-variant-numeric: tabular-nums; }

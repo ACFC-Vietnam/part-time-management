@@ -223,8 +223,8 @@ function peBuild_(data, emp, now) {
   const HOURS = ["Giờ ngày thường", "Giờ đêm thường", "Giờ ngày lễ", "Giờ đêm lễ", "Tổng giờ", "Giờ quy đổi"];
 
   // ---- sheet 1: one line per person
-  const h1 = ["MSNV", "Họ tên", "SĐT", "Email", "CCCD", "Ngân hàng", "Số TK", "Tên TK"].concat(HOURS, ["Tạm tính (VND)", "Đã trả kỳ 1 (VND)", "Ghi chú"]);
-  const rows1 = [], bg1 = [], tot = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, pay: 0, early: 0 };
+  const h1 = ["MSNV", "Họ tên", "SĐT", "Email", "CCCD", "Ngân hàng", "Số TK", "Tên TK"].concat(HOURS, ["Phụ cấp ca đêm (VND)", "Tạm tính (VND)", "Đã trả kỳ 1 (VND)", "Ghi chú"]);
+  const rows1 = [], bg1 = [], tot = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, allow: 0, pay: 0, early: 0 };
   let missing = 0;
   data.people.forEach(function (p) {
     const e = emp[peMsnv_(p.msnv)], flag = {}, notes = [];
@@ -242,47 +242,47 @@ function peBuild_(data, emp, now) {
       if (!acctName) { flag[7] = true; notes.push("Thiếu tên tài khoản"); }
     }
     if (Object.keys(flag).length) missing++;
-    const v = { rd: peNum_(p.rd), rn: peNum_(p.rn), hd: peNum_(p.hd), hn: peNum_(p.hn), total: peNum_(p.total), conv: peNum_(p.conv), pay: Math.round(Number(p.pay) || 0), early: Math.round(Number(p.paidEarly) || 0) };
+    const v = { rd: peNum_(p.rd), rn: peNum_(p.rn), hd: peNum_(p.hd), hn: peNum_(p.hn), total: peNum_(p.total), conv: peNum_(p.conv), allow: Math.round(Number(p.allow) || 0), pay: Math.round(Number(p.pay) || 0), early: Math.round(Number(p.paidEarly) || 0) };
     Object.keys(tot).forEach(function (k) { tot[k] += v[k]; });
     const row = [peMsnv_(p.msnv), p.name || (e && e.name) || "", phone, email, cccd, bank, acct, acctName,
-                 v.rd, v.rn, v.hd, v.hn, v.total, v.conv, v.pay, v.early, notes.join("; ")];
+                 v.rd, v.rn, v.hd, v.hn, v.total, v.conv, v.allow, v.pay, v.early, notes.join("; ")];
     rows1.push(row);
     bg1.push(row.map(function (_, i) { return flag[i] ? PE.FLAG_BG : null; }));
   });
   rows1.push(["", "Tổng (" + data.people.length + " người)", "", "", "", "", "", "",
-              peNum_(tot.rd), peNum_(tot.rn), peNum_(tot.hd), peNum_(tot.hn), peNum_(tot.total), peNum_(tot.conv), tot.pay, tot.early, ""]);
+              peNum_(tot.rd), peNum_(tot.rn), peNum_(tot.hd), peNum_(tot.hn), peNum_(tot.total), peNum_(tot.conv), tot.allow, tot.pay, tot.early, ""]);
   bg1.push(h1.map(function () { return PE.TOTAL_BG; }));
 
   // ---- sheet 2: per store / unit (no CCCD, no bank details), with a subtotal per store
-  const h2 = ["Cửa hàng / đơn vị", "MSNV", "Họ tên"].concat(HOURS, ["Tạm tính (VND)"]);
+  const h2 = ["Cửa hàng / đơn vị", "MSNV", "Họ tên"].concat(HOURS, ["Phụ cấp ca đêm (VND)", "Tạm tính (VND)"]);
   const rows2 = [], bg2 = [], bold2 = [], groups = {}, order = [];
   (data.stores || []).forEach(function (s) { if (!groups[s.place]) { groups[s.place] = []; order.push(s.place); } groups[s.place].push(s); });
-  const grand = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, pay: 0 };
+  const grand = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, allow: 0, pay: 0 };
   order.forEach(function (place) {
-    const sub = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, pay: 0 };
+    const sub = { rd: 0, rn: 0, hd: 0, hn: 0, total: 0, conv: 0, allow: 0, pay: 0 };
     groups[place].forEach(function (s) {
-      const v = { rd: peNum_(s.rd), rn: peNum_(s.rn), hd: peNum_(s.hd), hn: peNum_(s.hn), total: peNum_(s.total), conv: peNum_(s.conv), pay: Math.round(Number(s.pay) || 0) };
+      const v = { rd: peNum_(s.rd), rn: peNum_(s.rn), hd: peNum_(s.hd), hn: peNum_(s.hn), total: peNum_(s.total), conv: peNum_(s.conv), allow: Math.round(Number(s.allow) || 0), pay: Math.round(Number(s.pay) || 0) };
       Object.keys(sub).forEach(function (k) { sub[k] += v[k]; });
       const e = emp[peMsnv_(s.msnv)];
-      rows2.push([place, peMsnv_(s.msnv), s.name || (e && e.name) || "", v.rd, v.rn, v.hd, v.hn, v.total, v.conv, v.pay]);
+      rows2.push([place, peMsnv_(s.msnv), s.name || (e && e.name) || "", v.rd, v.rn, v.hd, v.hn, v.total, v.conv, v.allow, v.pay]);
       bg2.push(h2.map(function () { return null; }));
     });
     Object.keys(grand).forEach(function (k) { grand[k] += sub[k]; });
     bold2.push(rows2.length);
-    rows2.push(["Cộng " + place, "", groups[place].length + " người", peNum_(sub.rd), peNum_(sub.rn), peNum_(sub.hd), peNum_(sub.hn), peNum_(sub.total), peNum_(sub.conv), sub.pay]);
+    rows2.push(["Cộng " + place, "", groups[place].length + " người", peNum_(sub.rd), peNum_(sub.rn), peNum_(sub.hd), peNum_(sub.hn), peNum_(sub.total), peNum_(sub.conv), sub.allow, sub.pay]);
     bg2.push(h2.map(function () { return PE.TOTAL_BG; }));
   });
   bold2.push(rows2.length);
-  rows2.push(["Tổng cộng", "", "", peNum_(grand.rd), peNum_(grand.rn), peNum_(grand.hd), peNum_(grand.hn), peNum_(grand.total), peNum_(grand.conv), grand.pay]);
+  rows2.push(["Tổng cộng", "", "", peNum_(grand.rd), peNum_(grand.rn), peNum_(grand.hd), peNum_(grand.hn), peNum_(grand.total), peNum_(grand.conv), grand.allow, grand.pay]);
   bg2.push(h2.map(function () { return PE.TOTAL_BG; }));
 
   return {
     fileBase: fileBase, fileName: fileBase + ".xlsx", people: data.people.length, missing: missing,
     sheets: [
       { name: "Theo người", title: title + (missing ? " · " + missing + " người cần kiểm tra thông tin (ô tô màu)" : ""), header: h1, rows: rows1, bg: bg1,
-        textCols: [0, 1, 2, 3, 4, 5, 6, 7, 16], hourCols: [8, 9, 10, 11, 12, 13], moneyCols: [14, 15], boldRows: [rows1.length - 1], freezeCols: 2 },
+        textCols: [0, 1, 2, 3, 4, 5, 6, 7, 17], hourCols: [8, 9, 10, 11, 12, 13], moneyCols: [14, 15, 16], boldRows: [rows1.length - 1], freezeCols: 2 },
       { name: "Theo cửa hàng", title: title, header: h2, rows: rows2, bg: bg2,
-        textCols: [0, 1, 2], hourCols: [3, 4, 5, 6, 7, 8], moneyCols: [9], boldRows: bold2, freezeCols: 1 }
+        textCols: [0, 1, 2], hourCols: [3, 4, 5, 6, 7, 8], moneyCols: [9, 10], boldRows: bold2, freezeCols: 1 }
     ]
   };
 }
