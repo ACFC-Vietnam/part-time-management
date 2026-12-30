@@ -35,7 +35,7 @@ const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 async function adminUsers(body, uid) {
   const me = (await db.query("select role, active from public.profiles where id=$1", [uid])).rows[0];
   if (!me || me.role !== "admin") return { ok: false, error: "Chỉ Admin mới làm được thao tác này." };
-  const pinAcc = (role, kind) => role === "requester" && kind !== "audit" && kind !== "project";
+  const pinAcc = (role, kind) => role === "requester" && kind === "store";
   if (body.action === "create") {
     const u = String(body.username || "").toLowerCase();
     if (pinAcc(body.role, body.kind) ? !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u) : !/^[a-z0-9._%+-]+@acfc\.com\.vn$/.test(u)) return { ok: false, error: "Vui lòng nhập email công ty" };
@@ -67,7 +67,7 @@ signOut:async()=>{tok=null;localStorage.removeItem(K);return{error:null}},getSes
 getUser:async()=>{const r=await post("/mock/user");return{data:{user:r.user||null}}},updateUser:async b=>{const r=await post("/mock/password",b);return{error:r.error||null}}},
 rpc:async(fn,args)=>{const r=await post("/rpc/"+fn,args);return r.error?{data:null,error:r.error}:{data:r.data,error:null}},
 functions:{invoke:async(name,o)=>{const r=await post("/fn/"+name,o.body);return{data:r,error:null}}}}})();`;
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 http.createServer(async (req, res) => {
   const send = (o, code) => { res.writeHead(code || 200, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   let body = ""; for await (const ch of req) body += ch; let b = {}; try { b = body ? JSON.parse(body) : {}; } catch (e) { /* text */ }

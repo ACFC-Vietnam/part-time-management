@@ -355,6 +355,25 @@ async function seed() {
   r = await as("st_ods", "pt_meta"); ok(r.urgentDays === 3, "setting applied");
   r = await as("st_ods", "pt_password_changed"); ok(r.ok, "password changed flag");
 
+  console.log("• OFFICE / STORE groups (0027) + Marketing e-mail accounts (0026)");
+  const grp = async (type, pos, brand) => (await db.query("select private.ticket_group(jsonb_populate_record(null::public.tickets, $1::jsonb)) g", [JSON.stringify({ type, position: pos, brand_code: brand })])).rows[0].g;
+  ok(await grp("audit", "Inventory", "AUD") === "OFFICE" && await grp("marketing", "Event Staff", "GAP") === "OFFICE" && await grp("sale_project", "Project Team", "SP") === "OFFICE"
+    && await grp("sale_project", "Cashier", "SP") === "STORE" && await grp("sale_project", "Kho", "SP") === "STORE" && await grp("store", "Cashier", "ODS") === "ODS", "ticket groups");
+  const cov = async (rt, rb, rr, t) => (await db.query("select private.covers(jsonb_populate_record(null::public.responsibilities, $1::jsonb), jsonb_populate_record(null::public.tickets, $2::jsonb)) c",
+    [JSON.stringify({ ticket_type: rt, brand_code: rb, region: rr }), JSON.stringify(t)])).rows[0].c;
+  const cash = { type: "sale_project", position: "Cashier", brand_code: "SP", region: "South" }, team = { ...cash, position: "Project Team" }, mk = { type: "marketing", position: "Event Staff", brand_code: "GAP", region: "North" };
+  ok(await cov("sale_project", "STORE", "South", cash) && !(await cov("sale_project", "OFFICE", "South", cash)) && await cov("sale_project", "OFFICE", "South", team) && !(await cov("sale_project", "STORE", "South", team)), "Sale Project splits by position");
+  ok(await cov("marketing", "OFFICE", "North", mk) && !(await cov("marketing", "OFFICE", "South", mk)) && !(await cov("store", "OFFICE", "North", mk)), "Marketing → OFFICE of its region");
+  ok(await cov("sale_project", "*", "*", cash) && await cov("marketing", "GAP", "North", mk) && !(await cov("store", "STORE", "South", { type: "store", brand_code: "ODS", region: "South" })), "old rows work as before");
+  await db.query("update public.settings set value = $1 where key = 'depts'", [JSON.stringify([["Marketing – Nhóm 1", "MKT1", "", ["GAP"]], ["Marketing – Nhóm 2", "MKT2", "", []]])]);
+  await db.query("update public.profiles set username = 'an.mkt@acfc.com.vn', dept_code = 'MKT1' where id = $1", [U.mkt]);
+  r = await as("mkt", "pt_session"); ok(r.ok && r.session.group === "Marketing – Nhóm 1" && r.session.brands.join() === "GAP", "e-mail account finds its group by code", r.session);
+  r = await as("mkt", "pt_submit", [{ ...base, type: "marketing", store: "NIKE SAIGON CENTER HCM", reason: "Sự kiện / Activation / Booth", days: { [D(6)]: 1 } }]); ok(!r.ok && /brand|nhóm/i.test(r.error), "other brands refused for that group", r);
+  await db.query("update public.profiles set dept_code = 'MKT2' where id = $1", [U.mkt]);
+  r = await as("mkt", "pt_session"); ok(r.ok && r.session.brands.length === 0 && r.session.group === "Marketing – Nhóm 2", "group without brands = every brand");
+  r = await as("anon", "pt_forgot", [{ kind: "email", email: "an.mkt@acfc.com.vn" }]); const lg = (await db.query("select message from public.ticket_log where action = 'reset_request' order by id desc limit 1")).rows[0].message;
+  ok(r.ok && /quên mật khẩu/.test(lg), "Marketing e-mail account forgets a password, not a PIN", lg);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   await db.end(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
