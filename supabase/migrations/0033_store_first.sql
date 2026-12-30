@@ -1,4 +1,4 @@
--- 0033: new timesheet order (Luan, 30/12/2026). Needs 0023-0025, 0012. Safe to re-run; run again after any re-run of 0012, 0021 or 0023.
+-- 0033: new timesheet order (Luan, 30/12/2026). Needs 0023-0025, 0012. Safe to re-run; run again after any re-run of 0012, 0021 or 0023, then run 0034.
 --   scans uploaded → the STORE (requester) checks and corrects → TA checks and corrects, or returns it to the store → HRBP → C&B
 -- Status:  with_store = with the store · store_done = with TA · returned = HRBP gave it back to TA · submitted = with HRBP · confirmed
 --   * An upload hands every new timesheet to its store at once (2 days, never past the pay cycle's store deadline). A timesheet nobody can
@@ -11,7 +11,7 @@ alter table public.att_batches add column if not exists back_reason text, add co
 alter table public.att_lines add column if not exists adj_role text check (adj_role in ('store','ta')),
   add column if not exists adj_log jsonb not null default '[]', add column if not exists ta_note text;
 update public.att_lines set adj_role = 'ta' where adj_role is null and (adj_in is not null or adj_out is not null or override_actual);
-update public.att_batches set status = 'store_done' where status = 'draft';   -- draft now only exists while an upload is being built
+-- (ran once on 30/12/2026: draft -> store_done. Not repeated: since 0034 draft means "not sent to the store yet".)
 
 -- ================================================================ helpers
 create or replace function private.att_open_for_store(b public.att_batches) returns boolean

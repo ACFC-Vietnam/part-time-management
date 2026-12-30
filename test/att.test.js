@@ -158,10 +158,18 @@ async function upload(user, rows, month = "2026-12", half = 1) {
   console.log("• upload hands the timesheets to the stores");
   const b1 = (await line(A.normal)).batch_id, bt = async id => (await q(`select * from public.att_batches where id = $1`, [id]))[0];
   let B = await bt(b1), c;
+  ok(B.status === "draft" && r.build.waiting >= 2, "an upload does not send anything to the stores", [B.status, r.build]);
+  c = await as("st_ods", "pt_counts"); ok(c.attTodo.length === 0 && c.unread === 0 && !(await as("st_ods", "pt_att_batch", [b1])).ok, "…no notification, no To-do, not visible", c);
+  c = await as("ta1", "pt_counts"); ok(c.attDraft === 1, "TA: unsent counter covers only their stores", c);
+  ok(!(await as("st_ods", "pt_att_send", ["2026-12", 1, null])).ok && !(await as("hrbp", "pt_att_send", ["2026-12", 1, null])).ok, "store and HRBP cannot send");
+  r = await as("ta3", "pt_att_send", ["2026-12", 1, b1]); ok(!r.ok, "TA of another brand cannot send it", r);
+  r = await as("ta1", "pt_att_send", ["2026-12", 1, null]); ok(r.ok && r.sent === 1, "TA sends their own stores only", r);
+  r = await as("ta3", "pt_att_send", ["2026-12", 1, (await line(A.b2bB)).batch_id]); ok(r.ok && r.sent === 1, "one timesheet can be sent on its own", r);
+  r = await as("ta1", "pt_att_send", ["2026-12", 1, null]); ok(!r.ok, "nothing left to send", r);
+  B = await bt(b1);
   ok(B.status === "with_store" && Math.abs(new Date(B.due_at) - Date.now() - 2 * 864e5) < 6e4, "ODS timesheet starts with the store, 2 days", [B.status, B.due_at]);
   const swa = (await q(`select b.* from public.att_batches b join public.stores s on s.id = b.store_id where s.name = $1`, [PRC]))[0];
   ok(!swa || swa.status === "store_done", "a store without an account starts at TA", swa && swa.status);
-  ok((await q(`select count(*)::int n from public.att_batches where status = 'draft'`))[0].n === 0, "nothing stays in draft");
   c = await as("st_ods", "pt_counts"); ok(c.attTodo.length === 1 && c.attTodo[0].id == b1 && c.unread === 1, "store: a To-do and one notification", c);
   await as("st_ods", "pt_inbox_read", [null]); c = await as("st_ods", "pt_counts"); ok(c.attTodo.length === 1, "reading the notification does not clear the To-do", c);
   let v = await as("st_ods", "pt_att_batch", [b1]);
@@ -180,7 +188,7 @@ async function upload(user, rows, month = "2026-12", half = 1) {
   const askLine = (await line(A.noscan)).id;
   r = await upload("lead", rows);
   ok(r.ok && hhmm((await line(A.splitA)).adj_out) === "12:00" && num((await line(A.splitA)).w_conv) === 4, "uploading again keeps the store's changes", r);
-  ok((await bt(b1)).status === "with_store" && r.build.sent === 0, "…and does not notify the store twice", r.build);
+  ok((await bt(b1)).status === "with_store", "…and does not notify the store twice", r.build);
   ok((await q(`select count(*) n from public.scan_uploads where month = '2026-12-01' and half = 1`))[0].n == 1, "the older upload of the period is replaced");
   r = await as("ta1", "pt_att_submit", [b1]); ok(!r.ok, "TA cannot send to HRBP before the store answers", r);
   r = await as("ta1", "pt_att_take", [b1]); ok(!r.ok, "TA cannot take over before the store is late", r);

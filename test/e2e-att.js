@@ -105,7 +105,7 @@ function machineCsv() {
   await snap("upload-preview");
   await page.click("#upGo");
   await page.waitForSelector("#upOpen", { timeout: 30000 });
-  ok(/Đã tải dữ liệu kỳ 01–15\/12\/2026/.test(await page.locator("#modalBody").innerText()), "upload finished");
+  ok(/Đã tải dữ liệu kỳ 01–15\/12\/2026/.test(await page.locator("#modalBody").innerText()) && /chưa gửi cửa hàng/.test(await page.locator("#modalBody").innerText()), "upload finished, nothing sent yet");
   await snap("upload-done");
   await page.click("#upOpen");
   await page.waitForSelector(".atbatches");
@@ -131,14 +131,17 @@ function machineCsv() {
   await page.click('.atbatches tr:has-text("OWNDAYS SAIGON CENTER HCM")');
   await page.waitForSelector(".atlines");
   t = await app();
-  ok(/Chờ cửa hàng xác nhận/.test(t) && /Liền ca/.test(t) && /Thiếu giờ ra/.test(t) && /Ngày đăng ký vân tay/.test(t), "View 2 shows flags (Liền ca, missing Out, registration)");
+  ok(/Chưa gửi cửa hàng/.test(t) && /Liền ca/.test(t) && /Thiếu giờ ra/.test(t) && /Ngày đăng ký vân tay/.test(t), "View 2 shows flags (Liền ca, missing Out, registration)");
   await snap("batch-draft");
   await page.click('[data-lnv="grid"]'); await page.waitForSelector(".atgrid");
   ok((await page.locator(".atgrid tbody tr").count()) >= 4 && (await page.locator(".atchip--err").count()) >= 3, "shift × day grid with missing shifts in red");
   await snap("batch-grid");
   await page.click('[data-lnv="line"]'); await page.waitForSelector(".atlines");
-  ok((await page.locator("[data-edit]").count()) === 0 && (await page.locator("#atSubmit").count()) === 0, "TA can only look while the store has it");
+  ok((await page.locator("[data-edit]").count()) === 0 && (await page.locator("#atSubmit").count()) === 0, "no editing before the store has checked");
   await page.click("[data-ver='a']"); ok(/Thực tế/.test(await app()), "version switch"); await page.click("[data-ver='w']");
+  await page.waitForSelector("#atSend"); await page.click("#atBack"); await page.waitForSelector("#atSendAll"); await snap("unsent");
+  await page.click("#atSendAll"); await page.waitForSelector("#atSendOk"); await snap("send-confirm"); await page.click("#atSendOk"); ok(/Đã gửi 1 bảng công/.test(await waitToast(/Đã gửi/)), "one button sends the timesheets to the stores");
+  await page.waitForFunction(() => !document.querySelector("#atSendAll") && document.querySelector(".atbatches tbody tr")); ok(/Chờ cửa hàng xác nhận/.test(await app()), "…and the button is gone");
   await tab("Dashboard"); await page.waitForSelector(".atdash .atkpi", { timeout: 15000 });
   t = await page.locator(".atdash").innerText();
   ok(/Chờ TA kiểm tra/.test(t) && /Liền ca chờ xác nhận/.test(t) && /Chờ cửa hàng/.test(t) && /Giờ quy đổi tháng/.test(t) && !/Đã chốt/.test(t), "TA Lead dashboard: timesheet tiles for TA", t.slice(0, 200));
