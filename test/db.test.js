@@ -374,6 +374,17 @@ async function seed() {
   r = await as("anon", "pt_forgot", [{ kind: "email", email: "an.mkt@acfc.com.vn" }]); const lg = (await db.query("select message from public.ticket_log where action = 'reset_request' order by id desc limit 1")).rows[0].message;
   ok(r.ok && /quên mật khẩu/.test(lg), "Marketing e-mail account forgets a password, not a PIN", lg);
 
+  console.log("• Admin request for any store (0029)");
+  const ar = { ...base, store: "OWNDAYS SAIGON CENTER HCM", days: { [D(12)]: 1 } };
+  r = await as("admin", "pt_submit", [ar]); ok(r.ok && r.status === "pending", "admin submits for a store, HRBP still approves", r);
+  const own = (await db.query("select requester_id, created_by, requester_label from public.tickets where id = $1", [r.id])).rows[0]; ok(own.requester_id === U.st_ods && own.created_by === U.admin && /Admin tạo hộ/.test(own.requester_label), "belongs to the store, created by Admin", own);
+  r = await as("st_ods", "pt_inbox"); ok(/Admin tạo hộ/.test(r.items[0].message), "store is told", r.items[0]);
+  r = await as("admin", "pt_submit", [{ ...ar, days: { [D(0)]: 1 } }]); ok(!r.ok && /ngày mai/.test(r.error), "same rules: not today", r);
+  r = await as("admin", "pt_submit", [{ ...ar, store: "" }]); ok(!r.ok && /cửa hàng/.test(r.error), "a store is required", r);
+  for (const u of ["hrbp", "mgr", "ta1"]) { r = await as(u, "pt_submit", [ar]); ok(!r.ok, u + " cannot"); }
+  await db.query("update public.profiles set active = false where id = $1", [U.st_ods]);
+  r = await as("admin", "pt_submit", [{ ...ar, days: { [D(13)]: 1 } }]); ok(r.ok, "a store without an active account works too", r); await db.query("update public.profiles set active = true where id = $1", [U.st_ods]);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   await db.end(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -306,6 +306,14 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click("#rsBox [data-rsno]"); await page.waitForTimeout(500); ok(await page.locator("#rsBox").isHidden(), "dismissed request leaves the list");
   await logout();
 
+  // ---------- Admin sends a request for any store (0029)
+  console.log("• Admin request");
+  await loginHR("admin", "admin12345"); await tab("new"); await page.waitForSelector("#storeList");
+  await page.selectOption("#storeBrand", "MNG"); await page.click('[data-store="MANGO GOLD COAST KHO"]'); await page.click('[data-shift="09:00-17:00"]'); await tapDay(D(9)); await page.click('[data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]'); await snap("admin-new");
+  await page.click("[data-submit2]"); await page.waitForSelector("#confirmSubmit"); ok((await page.locator("#modalBody").innerText()).includes("MANGO GOLD COAST KHO"), "confirm shows the chosen store"); await page.click("#confirmSubmit"); await page.waitForSelector(".success");
+  const codeA = (await page.locator(".success__code").innerText()).trim(); await page.click("#toList"); await page.waitForSelector(".req");
+  const aTxt = await page.locator(".req", { hasText: codeA }).innerText(); ok(aTxt.includes("MANGO GOLD COAST KHO") && aTxt.includes("Admin tạo hộ") && /Chờ HRBP duyệt/.test(aTxt), "Admin's request waits for HRBP, marked Admin tạo hộ", aTxt); await logout();
+
   // ---------- TA assignment both ways (0013)
   console.log("• TA theo ca / theo người");
   await loginHR("hrbp.trang", "hrbp12345"); await page.waitForSelector(".req");
