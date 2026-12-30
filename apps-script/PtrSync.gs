@@ -4,7 +4,9 @@
  *  • syncHourly      → stores (Master ▸ Store Info + RRT ▸ Set up), part-timers (PT DB ▸ Processed Data)
  *                      and open full-time requests (RRT Tracking – ACFC 2026 ▸ NEW MASTER) → Supabase
  *  • mirrorNightly   → every slot, Vertical-style, into the Mirror spreadsheet (backup + Timesheet Calculator roster source)
- *  • importFromRRT   → one-off: RRT Vertical slots dated ≥ CUTOVER → Supabase (run importDryRun first)
+ *  • RRT part-time   → RRT Vertical shifts dated ≥ RRT_FROM → Supabase, every hour until RRT_UNTIL:
+ *                      rrtPreview (counts only, saves nothing) → rrtStart (first sync + hourly) → rrtStop
+ *                      Requests already edited on the site are never overwritten.
  *  • doPost          → "Đồng bộ ngay" buttons in the site (Admin only, checked against Supabase)
  *
  * Script Properties (Project Settings ▸ Script properties):
@@ -25,7 +27,8 @@ const PTR = {
     required: { status: "Hiring's Status", store: "Store Name", position: "Position Title" },
     optional: { reqId: "Req ID", brand: "Brand", region: "Region", level: "Job Level", type: "Type of Hiring", reqDate: "Req Date",
       open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to" } },
-  CUTOVER: "2027-01-01",
+  RRT_FROM: "2026-12-01",                                       // first shift date taken from the RRT
+  RRT_UNTIL: "2027-01-01",                                      // last day of the hourly RRT sync; after it the site is the only source
   TZ: "Asia/Ho_Chi_Minh",
   // PT DB ▸ Processed Data (header row 3, data from row 5)
   PEOPLE: { sheet: "Processed Data", headerRow: 3, firstRow: 5,
@@ -170,6 +173,7 @@ function syncHourly() {
   runLog_("stores", "tự động", syncStores);
   runLog_("people", "tự động", syncPeople);
   runLog_("fulltime", "tự động", syncFullTime);
+  if (rrtOn_()) runLog_("rrt", "tự động", syncRRT);
 }
 
 // ============================================================ open full-time requests (RRT Tracking – ACFC 2026 ▸ NEW MASTER)
@@ -261,17 +265,38 @@ function writeTab_(ss, name, head, rows, headerRow) {
   sh.setFrozenRows(headerRow);
 }
 
-// ============================================================ one-off import from the RRT Vertical
-function importDryRun() { Logger.log(JSON.stringify(importFromRRT_(true), null, 1)); }
-function importFromRRT() { const r = runLog_("import", "Admin (Apps Script)", () => JSON.stringify(importFromRRT_(false))); Logger.log(JSON.stringify(r)); }
-function importFromRRT_(dry, replace) {
+// ============================================================ part-time requests and shifts from the RRT Vertical
+function rrtOn_() {
+  return PropertiesService.getScriptProperties().getProperty("RRT_SYNC") === "on" && Utilities.formatDate(new Date(), PTR.TZ, "yyyy-MM-dd") <= PTR.RRT_UNTIL;
+}
+function rrtPreview() { const r = readRRT_(); Logger.log(JSON.stringify(r.summary, null, 1)); return r.summary; }
+function rrtStart() {
+  const r = runLog_("rrt", "Admin (Apps Script)", syncRRT); Logger.log(JSON.stringify(r));
+  if (r.ok) { PropertiesService.getScriptProperties().setProperty("RRT_SYNC", "on"); Logger.log("Hourly RRT sync is on until " + PTR.RRT_UNTIL); }
+  return r;
+}
+function rrtStop() { PropertiesService.getScriptProperties().setProperty("RRT_SYNC", "off"); Logger.log("Hourly RRT sync is off."); }
+function syncRRT() {
+  const tickets = readRRT_().tickets, res = { created: 0, updated: 0, same: 0, kept: 0, removed: 0, errors: [] };
+  if (!tickets.length) throw new Error("RRT: không đọc được ca nào từ " + PTR.RRT_FROM);
+  for (let i = 0; i < tickets.length; i += 40) {
+    const payload = { tickets: tickets.slice(i, i + 40) };
+    if (i + 40 >= tickets.length) { payload.all_keys = tickets.map(t => t.legacy_code + "|" + t.store + "|" + t.month); payload.from = PTR.RRT_FROM; }
+    const r = sb_("post", "/rest/v1/rpc/pt_rrt_sync", { payload });
+    ["created", "updated", "same", "kept", "removed"].forEach(k => { res[k] += r[k] || 0; }); res.errors = res.errors.concat(r.errors || []);
+  }
+  return res.created + " yêu cầu mới · " + res.updated + " cập nhật · " + res.same + " không đổi" + (res.kept ? " · " + res.kept + " giữ nguyên (đã sửa trên web)" : "") +
+    (res.removed ? " · " + res.removed + " đã xóa trên RRT" : "") +
+    (res.errors.length ? " · " + res.errors.length + " lỗi: " + res.errors.slice(0, 4).map(e => (e.code ? e.code + ": " : "") + e.error).join("; ") : "");
+}
+function readRRT_() {
   const sh = SpreadsheetApp.openById(PTR.RRT_ID).getSheetByName("[Master] Request Part-time - Vertical");
-  const n = sh.getLastRow() - 4; if (n <= 0) return { tickets: 0 };
-  const rows = sh.getRange(5, 1, n, 22).getDisplayValues();
+  if (!sh) throw new Error("RRT: không thấy tab [Master] Request Part-time - Vertical");
+  const n = sh.getLastRow() - 4, rows = n > 0 ? sh.getRange(5, 1, n, 22).getDisplayValues() : [];
   const groups = {}; let skipped = 0;
   rows.forEach(r => {
     const dm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(r[8]).trim()); if (!dm) return;
-    const iso = dm[3] + "-" + dm[2] + "-" + dm[1]; if (iso < PTR.CUTOVER) { skipped++; return; }
+    const iso = dm[3] + "-" + dm[2] + "-" + dm[1]; if (iso < PTR.RRT_FROM) { skipped++; return; }
     const code = String(r[11]).trim(), store = String(r[5]).trim().toUpperCase(); if (!code || !store) return;
     const brand = String(r[3]).trim(), key = code + "|" + store + "|" + iso.slice(0, 7);
     const note = String(r[9] || ""), m = note.match(/^\[([^\]]+)\]\s*([\s\S]*)$/);
@@ -293,14 +318,10 @@ function importFromRRT_(dry, replace) {
     });
     return g;
   });
-  const summary = { tickets: tickets.length, slots: tickets.reduce((a, t) => a + t.days.reduce((b, d) => b + d.slots.length, 0), 0), olderRowsSkipped: skipped };
-  if (dry) return summary;
-  const res = { tickets: 0, slots: 0, assignments: 0, skipped: 0, newPeople: 0, errors: [] };
-  for (let i = 0; i < tickets.length; i += 40) {
-    const r = sb_("post", "/rest/v1/rpc/pt_import_rrt", { payload: { tickets: tickets.slice(i, i + 40) }, replace_existing: !!replace });
-    ["tickets", "slots", "assignments", "skipped", "newPeople"].forEach(k => { res[k] += r[k] || 0; }); res.errors = res.errors.concat(r.errors || []);
-  }
-  return res;
+  const all = [].concat.apply([], tickets.map(t => [].concat.apply([], t.days.map(d => d.slots.map(x => x.status === "filled" && !x.msnv ? "filledWithoutMSNV" : x.status)))));
+  const count = k => all.filter(x => x === k).length;
+  return { tickets, summary: { from: PTR.RRT_FROM, requests: tickets.length, shifts: all.length, filled: count("filled"), open: count("open"), cancelled: count("cancelled"),
+    filledWithoutMSNV: count("filledWithoutMSNV"), stores: Object.keys(tickets.reduce((a, t) => { a[t.store] = 1; return a; }, {})).length, olderRowsSkipped: skipped } };
 }
 function toIso_(v) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(v || "").trim());
@@ -316,7 +337,7 @@ function doPost(e) {
     if (u.getResponseCode() !== 200) return out_({ ok: false, error: "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại." });
     const who = sb_("post", "/rest/v1/rpc/pt_sync_whoami", { uid: JSON.parse(u.getContentText()).id });
     if (!who || who.role !== "admin" || !who.active) return out_({ ok: false, error: "Chỉ Admin mới chạy đồng bộ." });
-    const fn = { people: syncPeople, stores: syncStores, fulltime: syncFullTime, mirror: mirrorAll_ }[b.kind];
+    const fn = { people: syncPeople, stores: syncStores, fulltime: syncFullTime, mirror: mirrorAll_, rrt: syncRRT }[b.kind];
     if (!fn) return out_({ ok: false, error: "Không rõ loại đồng bộ." });
     const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return out_({ ok: false, error: "Đang có một lần đồng bộ khác chạy, thử lại sau 1 phút." });
     try { const r = runLog_(b.kind, who.name, fn); return out_(r.ok ? { ok: true, message: r.message } : r); } finally { lock.releaseLock(); }
