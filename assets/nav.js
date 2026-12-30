@@ -54,7 +54,7 @@
   // o: { screens, cur, badge(key) → { n, hot }, go(key), attr: "data-tatab" | "data-tab", keepOrder, sub: element for the tabs under the header }
   function draw(o) {
     last = o;
-    const items = plan(o.screens, o.keepOrder), cur = items.find(g => g.screens.some(s => s[0] === o.cur)) || items[0];
+    const items = plan(o.screens, o.keepOrder), cur = items.find(g => g.screens.some(s => s[0] === o.cur)) || { screens: [] };   // no item: a page outside the menu (all notifications)
     const sum = list => list.reduce((a, s) => { const b = o.badge(s[0]) || {}; return { n: a.n + (b.n || 0), hot: a.hot || (!!b.n && !!b.hot) }; }, { n: 0, hot: false });
     const bdg = (b, cls) => b.n ? ` <span class="${cls}${b.hot ? " " + cls + "--hot" : ""}">${b.n > 99 ? "99+" : b.n}</span>` : "";
     const btn = short => g => {

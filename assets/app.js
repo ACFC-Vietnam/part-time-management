@@ -30,7 +30,7 @@
   const shiftLabel = (s, e) => s && e ? `${s} – ${e}` : "Chưa chọn ca";
 
   // ---------------------------------------------------------------- state
-  const state = { meta: null, session: null, list: null, listLoading: false, tab: "new", draft: null, showAll: false, counts: null, inbox: null, hr: null, admin: null };
+  const state = { meta: null, session: null, list: null, listLoading: false, tab: "new", draft: null, showAll: false, counts: null, hr: null, admin: null };
 
   function newDraft() {
     return { type: "normal", eventId: null, position: "", start: "", end: "", note: "", reason: "", urgentReason: "", stores: [], days: {}, month: state.meta.firstDate.slice(0, 7), focus: null, defaultHc: 1 };
@@ -48,16 +48,16 @@
 
   // ---------------------------------------------------------------- session
   function loadSession() {
-    try { const s = JSON.parse(localStorage.getItem(KEY_SESSION) || "null"); if (s && s.exp > Date.now() && s.session) return s; } catch (e) { /* ignore */ }
+    try { const s = JSON.parse(window.PTR_STORE.getItem(KEY_SESSION) || "null"); if (s && s.exp > Date.now() && s.session) return s; } catch (e) { /* ignore */ }
     return null;
   }
-  function saveSession(s) { try { localStorage.setItem(KEY_SESSION, JSON.stringify(s)); } catch (e) { /* private mode */ } }
+  function saveSession(s) { try { window.PTR_STORE.setItem(KEY_SESSION, JSON.stringify(s)); } catch (e) { /* private mode */ } }
   function logout(silent) {
     if (state.session) window.PTR_API.call({ action: "logout" });
     state.session = null; state.list = null; state.draft = null; state.ta = null; state.dash = null; state.taTab = null; state.backdate = null;
-    state.counts = null; state.inbox = null; state.hr = null; state.admin = null; clearInterval(state.pollTimer);
+    state.counts = null; window.PTR_NOTIF.clear(); state.hr = null; state.admin = null; clearInterval(state.pollTimer);
     if (state.publicMeta) state.meta = state.publicMeta;
-    try { localStorage.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
+    try { window.PTR_STORE.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
     document.getElementById("storeChip").hidden = true; document.body.classList.remove("is-auth");
     renderLogin();
     if (!silent) toast("Đã đăng xuất.");
@@ -309,6 +309,11 @@
 
   const ICON_MAIL = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
 
+  // the address comes from Admin ▸ Cài đặt (hr_contact); an e-mail in it becomes a link
+  function contactHTML(m) {
+    const c = String(m.hrContact || CFG.HR_CONTACT || ""), e = (/[^\s<>"·]+@[^\s<>"·]+/.exec(c) || [])[0];
+    return "Liên hệ team HR để được hỗ trợ" + (e ? `<br><a href="mailto:${esc(e)}">${esc(e)}</a>` : c ? "<br>" + esc(c) : "");
+  }
   // two ways in: a store (store + PIN) or a person (company e-mail + password); the role decides which screens open
   function renderLogin(group) {
     const m = state.meta;
@@ -327,7 +332,7 @@
           ${card("store", ICON_STORE, "Cửa hàng", "Chọn cửa hàng và nhập mã PIN")}
           ${card("mail", ICON_MAIL, "Email công ty", "HR, Marketing, Finance / Audit, Project Team")}
         </div>
-        <p class="login__foot">Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
+        <p class="login__foot">${contactHTML(m)}</p>
       </div></section>`;
       app.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => renderLogin(b.dataset.group)));
       return;
@@ -357,9 +362,10 @@
             <select class="select" id="fStore" disabled><option value="">Chọn cửa hàng</option></select></label>`}
           ${mail ? "" : `<label class="field"><span class="field__label">Mã PIN cửa hàng <span class="en">· 6 digits</span></span>
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
+          <label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập <span class="hint">· bỏ chọn nếu dùng máy chung</span></span></label>
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">Đăng nhập</button>
-          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>Chưa có tài khoản? Liên hệ ${esc(m.hrContact || CFG.HR_CONTACT || "HR")}.</p>
+          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>${contactHTML(m)}</p>
         </form>
       </section>`;
     document.getElementById("backGroup").addEventListener("click", () => renderLogin());
@@ -389,6 +395,7 @@
       if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/Thành và Cửa hàng."; err.hidden = false; return; }
       if (mail ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 chữ số."; err.hidden = false; return; }
       const btn = document.getElementById("loginBtn"); busy(btn, true, "Đang đăng nhập…");
+      window.PTR_STORE.keep = document.getElementById("fKeep").checked;
       const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin });
       if (!res.ok) { busy(btn, false); err.textContent = res.error; err.hidden = false; return; }
       try { localStorage.setItem(mail ? KEY_LAST_NAME : KEY_LAST, who); } catch (x) { /* ignore */ }
@@ -437,24 +444,23 @@
   function startApp() {
     renderMain();
     if (isRequester()) loadList();
-    pollCounts(); clearInterval(state.pollTimer);
+    window.PTR_NOTIF.start(); pollCounts(); clearInterval(state.pollTimer);
     state.pollTimer = setInterval(pollCounts, (CFG.POLL_SECONDS || 60) * 1000);
   }
 
   // ---------------------------------------------------------------- MAIN
   function renderMain() {
     const s = sess();
-    document.body.classList.remove("is-wide");
     const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("storeChip").hidden = false; document.body.classList.add("is-auth");
     if (!isRequester()) { renderHR(); return; }
     document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : isProject() ? "Project Team" : s.brand + " · " + s.city;
     document.getElementById("chipStore").textContent = s.role === "store" ? s.store : s.name;
     if (!state.draft) state.draft = newDraft();
-    if (["new", "list", "att", "inbox"].indexOf(state.tab) < 0) state.tab = "new";
+    if (["new", "list", "att", "inbox", "notif"].indexOf(state.tab) < 0) state.tab = "new";
     app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
     drawNav();
-    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view"));
+    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view")); else if (state.tab === "notif") window.PTR_NOTIF.page(document.getElementById("view"));
     else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
   }
 
@@ -1102,7 +1108,7 @@
       return;
     }
     window.PTR_NAV.draw({ screens: hrTabs(), cur: state.taTab === "admin" ? "admin:" + ((state.admin || {}).sec || "users") : state.taTab, attr: "data-tatab", sub,
-      badge: k => k === "approve" ? { n: c.pending, hot: !!c.pendingUrgent } : k === "shifts" && !hasRole("hrbp") ? { n: c.toAssign } : k === "inbox" ? { n: c.unread, hot: true } : k === "admin:users" ? { n: c.resets, hot: true } : null,
+      badge: k => k === "approve" ? { n: c.pending, hot: !!c.pendingUrgent } : k === "shifts" && !hasRole("hrbp") ? { n: c.toAssign } : k === "inbox" ? { n: todoCards().length, hot: true } : k === "admin:users" ? { n: c.resets, hot: true } : null,
       go: goHR });
   }
   function goHR(k) {
@@ -1112,12 +1118,11 @@
 
   function renderHR() {
     const s = sess();
-    document.body.classList.remove("is-wide");
     const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("chipBrand").textContent = (ROLE_LABEL[s.role] || s.role) + (s.region ? " · " + s.region : "");
     document.getElementById("chipStore").textContent = s.name;
     const tabs = hrTabs();
-    if (!state.taTab || !tabs.some(t => t[0].split(":")[0] === state.taTab)) state.taTab = homeTab(tabs);
+    if (!state.taTab || state.taTab !== "notif" && !tabs.some(t => t[0].split(":")[0] === state.taTab)) state.taTab = homeTab(tabs);
     if (!state.ta) state.ta = { shifts: null, cands: null, today: state.meta.today, from: state.meta.today, scope: hasRole("hrbp") ? "all" : "mine", city: "", q: "", openOnly: true, loading: false };
     app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
     drawNav();
@@ -1125,6 +1130,7 @@
     drawSelBar();
     if (k === "dash") renderDashPage(view);
     else if (k === "inbox") renderInbox(view);
+    else if (k === "notif") window.PTR_NOTIF.page(view);
     else if (k === "approve") renderHRRequests(view, "pending");
     else if (k === "requests") renderHRRequests(view, "all");
     else if (k === "backdate") renderBackdate(view);
@@ -1186,9 +1192,9 @@
     const scope = B.kind === "audit" ? "audit" : B.kind === "marketing" ? "marketing" : "store";
     const list = reasonsFor(scope);
     view.innerHTML = `
-      <h1 class="page-title">Nhập bù yêu cầu (HRBP)</h1>
-      <p class="page-sub">Dùng khi người yêu cầu đã gửi email cho ngày đã qua hoặc ngay hôm nay. Yêu cầu nhập bù <b>không cần duyệt</b>, chuyển thẳng cho TA và ghi mã email tham chiếu.</p>
-      <div class="card">
+      <div class="listhead"><div><h1 class="page-title">Nhập bù</h1>
+      <p class="page-sub" style="margin:0">Dùng khi người yêu cầu đã gửi email cho ngày đã qua hoặc ngay hôm nay. Yêu cầu nhập bù <b>không cần duyệt</b>, chuyển thẳng cho TA và ghi mã email tham chiếu.</p></div></div>
+      <div class="card formcol">
         <div class="section">
           <h2 class="section__title">Người yêu cầu</h2>
           <div class="chips" id="bdKind">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"]].map(k => `<button type="button" class="chip" data-kind="${k[0]}" aria-pressed="${B.kind === k[0]}">${k[1]}</button>`).join("")}</div>
@@ -1236,43 +1242,44 @@
   }
 
   // ---- Inbox / Việc cần làm (all roles)
+  function bellCount() { const u = (state.counts || {}).unread || 0, n = document.getElementById("bellN"); n.hidden = !u; n.textContent = u > 99 ? "99+" : u; }
   async function pollCounts() {
     if (!state.session) return;
     const c = await api("counts"); if (!c.ok) return;
     const prev = state.counts; state.counts = c;
-    const n = document.getElementById("bellN"); n.hidden = !c.unread; n.textContent = c.unread > 99 ? "99+" : c.unread;
+    bellCount();
     if (document.getElementById("subnav")) drawNav();
-    if (prev && prev.unread < c.unread) state.inbox = null;
+    window.PTR_NOTIF.poll(c.unread);
+    if (prev && document.getElementById("toAllNotif") && !isRequester()) renderInbox(document.getElementById("view"));
   }
-  const ACT_ICON = { att_uploaded: "⏱", att_sent: "📋", att_verified: "🏬", att_submitted: "📤", att_decided: "✅", att_reopened: "↺", att_late: "✎", submitted: "📝", approved: "✅", rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
-  async function renderInbox(view) {
-    const todo = isRequester() ? "" : (state.counts ? [
-      state.counts.pending && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-go="approve"><b>${state.counts.pending}</b> yêu cầu chờ duyệt${state.counts.pendingUrgent ? ` · <span class="urgtag">${state.counts.pendingUrgent} gấp</span>` : ""}</button>` : "",
-      state.counts.toAssign && hasRole("ta", "ta_lead", "manager", "admin") ? `<button type="button" class="todo" data-go="shifts"><b>${state.counts.toAssign}</b> slot còn trống trong 14 ngày tới (phạm vi bạn xếp được)</button>` : "",
-      state.counts.resets && hasRole("admin") ? `<button type="button" class="todo" data-go="admin"><b>${state.counts.resets}</b> tài khoản xin đặt lại mã PIN / mật khẩu</button>` : ""].join("") : "");
-    const I = state.inbox;
+  // tasks waiting for this person, as [key, html]; the notifications themselves are behind the bell (assets/notif.js)
+  function todoCards() {
+    const c = state.counts || {};
+    return [
+      c.pending && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-go="approve"><b>${c.pending}</b> yêu cầu chờ duyệt${c.pendingUrgent ? ` · <span class="urgtag">${c.pendingUrgent} gấp</span>` : ""}</button>` : "",
+      c.toAssign && hasRole("ta", "ta_lead", "manager", "admin") ? `<button type="button" class="todo" data-go="shifts"><b>${c.toAssign}</b> slot còn trống trong 14 ngày tới (phạm vi bạn xếp được)</button>` : "",
+      c.resets && hasRole("admin") ? `<button type="button" class="todo" data-go="admin:users"><b>${c.resets}</b> tài khoản xin đặt lại mã PIN / mật khẩu</button>` : ""].filter(Boolean);
+  }
+  function renderInbox(view) {
+    const N = window.PTR_NOTIF, todo = isRequester() ? [] : todoCards(), mine = isRequester() ? N.list() && N.list().filter(i => !i.read) : [];
     view.innerHTML = `
-      <div class="listhead"><div><h1 class="page-title">Việc cần làm & thông báo</h1><p class="page-sub" style="margin:0">Cập nhật mỗi ${CFG.POLL_SECONDS || 60} giây khi trang đang mở.</p></div>
-        <div style="display:flex;gap:8px"><button class="btn btn--ghost btn--sm" type="button" id="ibAll">Đánh dấu đã đọc hết</button><button class="btn btn--ghost btn--sm" type="button" id="ibReload">↻</button></div></div>
-      ${todo ? `<div class="todos">${todo}</div>` : ""}
-      <div class="card inbox">${!I ? `<div class="skeleton"></div>` : I.items.length ? I.items.map(it => `
-        <button type="button" class="inbox__item${it.read ? "" : " is-unread"}" data-ib="${it.id}" data-ticket="${it.ticket || ""}">
-          <span class="inbox__icon" aria-hidden="true">${ACT_ICON[it.action] || "•"}</span>
-          <span class="inbox__txt"><span>${esc(it.message)}${it.urgent && it.action === "submitted" ? ' <span class="urgtag">GẤP</span>' : ""}</span><span class="hint">${esc(it.at)} · ${esc(it.by || "")}</span></span>
-        </button>`).join("") : `<p class="hint" style="padding:16px">Chưa có thông báo.</p>`}</div>`;
-    view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { if (b.dataset.go === "admin") state.admin = Object.assign(state.admin || { roleF: "", data: null }, { sec: "users" }); state.taTab = b.dataset.go; renderHR(); }));
-    view.querySelector("#ibReload").addEventListener("click", () => { state.inbox = null; renderInbox(view); pollCounts(); });
-    view.querySelector("#ibAll").addEventListener("click", async () => { await api("inbox_read", {}); state.inbox = null; await pollCounts(); renderInbox(view); });
-    view.querySelectorAll("[data-ib]").forEach(b => b.addEventListener("click", async () => {
-      const it = I.items.find(x => String(x.id) === b.dataset.ib); if (!it) return;
-      if (!it.read) { api("inbox_read", { ids: [it.id] }).then(pollCounts); it.read = true; b.classList.remove("is-unread"); }
-      if (it.batch) { window.PTR_ATT.openBatch(it.batch); return; }
-      if (it.action === "reset_request" && hasRole("admin")) { state.taTab = "admin"; state.admin = Object.assign(state.admin || { roleF: "", data: null }, { sec: "users" }); renderHR(); return; }
-      if (!it.ticket) return;
+      <div class="listhead"><div><h1 class="page-title">Việc cần làm</h1><p class="page-sub" style="margin:0">${isRequester() ? "Cập nhật bạn chưa xem. Mục đã xem nằm trong" : "Việc đang chờ bạn xử lý. Thông báo nằm trong"} <button type="button" class="linkbtn" id="toAllNotif">Tất cả thông báo</button>.</p></div></div>
+      ${!mine ? `<div class="skeleton"></div>` : todo.length ? `<div class="todos formcol">${todo.join("")}</div>` : mine.length ? `<div class="card inbox formcol" id="todoList">${mine.map(N.row).join("")}</div>`
+        : `<div class="card empty"><div class="empty__icon">✓</div><div>Không có việc nào đang chờ.</div></div>`}`;
+    view.querySelector("#toAllNotif").addEventListener("click", goNotif);
+    view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => goHR(b.dataset.go)));
+    if (mine && mine.length) N.wire(view);
+  }
+  function goNotif() { if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
+  // what a notification leads to; "page" = it leaves the current page
+  function openNotice(it) {
+    if (it.batch) { window.PTR_ATT.openBatch(it.batch); return "page"; }
+    if (it.action === "reset_request" && hasRole("admin")) { goHR("admin:users"); return "page"; }
+    if (it.ticket) (async () => {
       if (isRequester()) { if (!state.list) await loadList(); const r = state.list && state.list.requests.find(x => x.id === it.ticket); if (r) openDetail(state.list, r.row); }
       else { const res = await api("list", { scope: "all", since: null }); if (res.ok) { const r = res.requests.find(x => x.id === it.ticket); if (r) openDetail(res, r.row); } }
-    }));
-    if (!I) { const r = await api("inbox", { limit: 80 }); if (r.ok) { state.inbox = r; if (document.body.contains(view)) renderInbox(view); } }
+    })();
+    return "";
   }
 
   // ---- Password / PIN change (self-serve; forced on first login)
@@ -1341,10 +1348,11 @@
     const shown = list.slice(0, 120);
     view.innerHTML = `
       <div class="listhead">
-        <div>${canPick ? modeSegHTML(T) : ""}<h1 class="page-title">${hasRole("hrbp") ? "Ca & người đã xếp" : "Ca cần xếp"}</h1>
+        <div><h1 class="page-title">${hasRole("hrbp") ? "Ca & người đã xếp" : "Ca cần xếp"}</h1>
           <p class="page-sub" style="margin:0">${hasRole("hrbp") ? "HRBP xem được mọi ca, không xếp người." : `${hasRole("ta_lead") ? "TA Lead · phạm vi cả nhóm." : hasRole("manager", "admin") ? "Toàn quyền xếp mọi ca." : "Bạn xếp được:"} <b>${mineShifts}</b> ca còn trống · <b>${mineOpen}</b> slot từ hôm nay.${canPick ? "<br>Chạm các <b>ngày còn trống</b> (nhiều cửa hàng cũng được) rồi bấm <b>Chọn người</b>." : ""}`}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="taReload">${T.loading ? SPIN : "↻"} Làm mới</button>
       </div>
+      ${canPick ? modeSegHTML(T) : ""}
       <div class="tafilters">
         ${hasRole("hrbp") ? "" : `<div class="seg"><button type="button" class="chip" data-scope="mine" aria-pressed="${T.scope === "mine"}">Tôi xếp được</button><button type="button" class="chip" data-scope="all" aria-pressed="${T.scope === "all"}">${hasRole("ta") ? "Cả nhóm (chỉ xem ca của bạn khác)" : "Tất cả"}</button></div>`}
         <input class="input" id="taQ" type="search" placeholder="Tìm cửa hàng / brand / mã ca / TA…" value="${esc(T.q)}" autocomplete="off">
@@ -1375,7 +1383,7 @@
   // "Theo ca": tick open days on any cards (several requests) → Chọn người → check → save.
   // "Theo người": pick a part-timer → only slots with no time clash and within the monthly hours → tick → save.
   function modeSegHTML(T) {
-    return `<div class="seg modeseg" style="margin-bottom:10px"><button type="button" class="chip" data-mode="shift" aria-pressed="${T.mode === "shift"}">Theo ca</button><button type="button" class="chip" data-mode="person" aria-pressed="${T.mode === "person"}">Theo người</button></div>`;
+    return `<div class="seg viewseg"><button type="button" class="chip" data-mode="shift" aria-pressed="${T.mode === "shift"}">Theo ca</button><button type="button" class="chip" data-mode="person" aria-pressed="${T.mode === "person"}">Theo người</button></div>`;
   }
   function bindModeSeg(view) {
     view.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => { state.ta.mode = b.dataset.mode; drawTA(); }));
@@ -1537,10 +1545,11 @@
         ${T.presult ? assignResultHTML(T.presult) : ""}
         ${picked.length ? `<div class="pmsave"><div><b>${picked.length}</b> ca · ${fmtN(picked.reduce((a, s) => a + s.hrs, 0), 1)} giờ</div><button type="button" class="btn btn--primary" id="pmSave">Lưu ${picked.length} ca</button></div>` : ""}`;
     }
-    view.innerHTML = `<div class="listhead"><div>${modeSegHTML(T)}<h1 class="page-title">Xếp theo người</h1>
+    view.innerHTML = `<div class="listhead"><div><h1 class="page-title">Ca cần xếp</h1>
         <p class="page-sub" style="margin:0">Chọn part-timer trước, hệ thống chỉ gợi ý các ca hợp với người đó.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="taReload">${T.loading ? SPIN : "↻"} Làm mới</button></div>
-      <div class="card pad">${body}</div>`;
+      ${modeSegHTML(T)}
+      <div class="card pad formcol">${body}</div>`;
     bindModeSeg(view); drawSelBar();
     view.querySelector("#taReload").addEventListener("click", async () => { await loadTA(true); if (T.pinfo) { const f = await api("ta_person", { msnv: T.pinfo.msnv }); if (f.ok) T.pinfo = f; } drawTA(); });
     if (!info) {
@@ -2206,7 +2215,7 @@ const REGIONS = ["South", "North"];
       .flatMap(([t, b, l]) => REGIONS.filter(r => !covered(t, b, r)).map(r => l + " · " + REGION_LABEL[r]));
     el.innerHTML = `
       <p class="hint" style="margin-top:0">Mỗi dòng: <b>TA</b> phụ trách <b>loại yêu cầu × brand × miền</b>. Brand “*” = mọi brand. <b>OFFICE</b> = Audit, Marketing và Sale Project (Project Team); <b>STORE</b> = Sale Project (Cashier và vị trí khác). TA thấy yêu cầu của cả nhóm (cùng TA Lead) nhưng chỉ xếp được dòng của mình; TA Lead xếp được cho cả nhóm.</p>
-      ${gaps.length || gapsOther.length ? `<div class="notice notice--warn" style="margin-bottom:14px"><span class="notice__icon">⚠</span><div><b>Chưa có người phụ trách:</b> ${gaps.map(k => esc(k.replace("|", " · "))).join(", ")}${gaps.length && gapsOther.length ? "; " : ""}${gapsOther.map(esc).join(", ")}. Yêu cầu thuộc các nhóm này chỉ Manager/Admin xếp được.</div></div>` : `<div class="notice notice--ok"><span class="notice__icon">✓</span><div>Mọi brand × miền đều đã có TA phụ trách.</div></div>`}
+      ${gaps.length || gapsOther.length ? `<div class="notice notice--warn" style="margin-bottom:14px"><span class="notice__icon">⚠</span><div><b>Chưa có người phụ trách:</b> ${gaps.map(k => esc(k.replace("|", " · "))).join(", ")}${gaps.length && gapsOther.length ? "; " : ""}${gapsOther.map(esc).join(", ")}. Yêu cầu thuộc các nhóm này chỉ Manager/Admin xếp được.</div></div>` : `<div class="notice notice--ok" style="margin-bottom:14px"><span class="notice__icon">✓</span><div>Mọi brand × miền đều đã có TA phụ trách.</div></div>`}
       <div class="card toolbar">
         <select class="select" id="rTa"><option value="">Chọn TA</option>${tas.map(t => `<option value="${t.id}">${esc(t.name)}${t.role === "ta_lead" ? " (Lead)" : ""}</option>`).join("")}</select>
         <select class="select" id="rType">${Object.keys(TYPE_LABEL).map(k => `<option value="${k}">${TYPE_LABEL[k]}</option>`).join("")}</select>
@@ -2233,7 +2242,7 @@ const REGIONS = ["South", "North"];
     el.innerHTML = `
       <p class="hint" style="margin-top:0">Mỗi người Marketing đăng nhập bằng <b>email công ty</b> của mình và chỉ yêu cầu được cho cửa hàng thuộc brand của nhóm (để trống = mọi brand).
         Thêm người ở <b>Tài khoản ▸ + Thêm tài khoản</b>, loại <b>Marketing</b>, rồi chọn nhóm.</p>
-      <div id="mkRows">${groups.map(mkRow).join("")}</div>
+      <div id="mkRows" class="formcol">${groups.map(mkRow).join("")}</div>
       <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" id="mkAdd">+ Thêm nhóm</button><button class="btn btn--primary btn--sm" type="button" id="mkSave">Lưu nhóm</button></div>
       <div id="mkMsg"></div>`;
     function mkRow(g) {
@@ -2391,12 +2400,12 @@ const REGIONS = ["South", "North"];
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
     max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ nhân hệ số)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
-    hr_contact: "Liên hệ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
+    hr_contact: "Email hỗ trợ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"
   };
   function adSettings(el, A, reload) {
     const S = A.data.settings;
-    el.innerHTML = `<div class="card pad">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
+    el.innerHTML = `<div class="card pad formcol">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
       <div style="display:flex;gap:8px"><input class="input mono" data-set="${k}" value="${esc(JSON.stringify(S[k] === undefined ? "" : S[k]))}"><button class="btn btn--ghost btn--sm" type="button" data-save="${k}">Lưu</button></div></label>`).join("")}
       <p class="hint">Giá trị theo định dạng JSON: số viết thẳng (2), chữ trong ngoặc kép ("…").</p></div>`;
     el.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
@@ -2435,10 +2444,12 @@ const REGIONS = ["South", "North"];
   document.getElementById("pwBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; openPassword(false); });
   document.getElementById("menuBtn").addEventListener("click", e => { const m = document.getElementById("menu"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
   document.addEventListener("click", e => { if (!e.target.closest(".menuwrap")) document.getElementById("menu").hidden = true; });
-  document.getElementById("bellBtn").addEventListener("click", () => {
-    if (!state.session) return;
-    if (isRequester()) { state.tab = "inbox"; renderMain(); } else { state.taTab = "inbox"; renderHR(); }
-  });
+  window.PTR_NOTIF.init({ api, esc, user: () => (state.session ? sess().id || sess().account : null), open: openNotice, goAll: goNotif, recount: () => pollCounts(),
+    changed: () => {                                                    // read or new: bell and menu follow at once, without waiting for the next count
+      if (!state.counts || !document.getElementById("subnav")) return;
+      state.counts.unread = window.PTR_NOTIF.unread(); bellCount(); drawNav();
+      if (isRequester() && state.tab === "inbox") renderInbox(document.getElementById("view"));
+    } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.session) pollCounts(); });
   // the tab bar is redrawn on every tab change: keep its horizontal scroll, and only nudge it if the selected tab is hidden
   (async function boot() {
@@ -2456,10 +2467,10 @@ const REGIONS = ["South", "North"];
     state.meta = meta;
     state.session = loadSession();
     if (state.session && meta.public) state.session = null;           // Supabase session gone → log in again
-    if (!state.session) { try { localStorage.removeItem(KEY_SESSION); } catch (e) { /* ignore */ } renderLogin(); return; }
+    if (!state.session) { try { window.PTR_STORE.removeItem(KEY_SESSION); } catch (e) { /* ignore */ } renderLogin(); return; }
     const s = await api("session");
     if (!s.ok) { renderLogin(); return; }
-    state.session.session = s.session; saveSession(state.session);
+    state.session.session = s.session; state.session.exp = Date.now() + 365 * 864e5; saveSession(state.session);   // every visit renews it
     if (s.session.mustChange) { renderLogin(); openPassword(true); return; }
     startApp();
   })();

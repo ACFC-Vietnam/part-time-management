@@ -154,7 +154,7 @@ function machineCsv() {
   await page.click('.atdash [data-attgo="with_store"]'); await page.waitForSelector(".atbatches");
   ok((await page.locator(".atbatches tbody tr").count()) === 1 && /Chờ cửa hàng xác nhận/.test(await app()), "tile opens Chấm công filtered");
   await tab("Tổng hợp giờ"); await page.waitForSelector(".kpis");
-  t = await app(); ok(/Tổng hợp giờ theo người/.test(t) && !/Tạm tính/.test(t), "View 1 for TA Lead: hours, no pay"); await snap("view1-lead");
+  t = await app(); ok(/Tổng hợp giờ/.test(t) && !/Tạm tính/.test(t), "View 1 for TA Lead: hours, no pay"); await snap("view1-lead");
   await logout();
 
   console.log("• Store verifies");

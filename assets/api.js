@@ -8,12 +8,24 @@
   const DOMAIN = CFG.LOGIN_DOMAIN || "pt.acfc.internal";
   let sb = null, publicMeta = null;
 
+  // "Duy trì đăng nhập": ticked → the sign-in stays in this browser until someone signs out; not ticked → it ends when the browser is closed
+  const KEEP = (CFG.STORAGE_PREFIX || "") + "ptr.keep";
+  const box = (area, fn) => { try { return fn(window[area]); } catch (e) { return null; } };          // storage can be blocked
+  const store = {
+    get keep() { return box("localStorage", s => s.getItem(KEEP)) !== "0"; },
+    set keep(v) { box("localStorage", s => s.setItem(KEEP, v ? "1" : "0")); },
+    getItem: k => box("sessionStorage", s => s.getItem(k)) || box("localStorage", s => s.getItem(k)),
+    setItem: (k, v) => { const on = store.keep; box(on ? "localStorage" : "sessionStorage", s => s.setItem(k, v)); box(on ? "sessionStorage" : "localStorage", s => s.removeItem(k)); },
+    removeItem: k => { box("sessionStorage", s => s.removeItem(k)); box("localStorage", s => s.removeItem(k)); }
+  };
+  window.PTR_STORE = store;
+
   function client() {
     if (sb) return sb;
     const lib = window.PTR_SUPABASE_MOCK || (window.supabase && window.supabase.createClient);
     if (!lib) throw new Error("Không tải được thư viện kết nối. Kiểm tra mạng và tải lại trang.");
     sb = window.PTR_SUPABASE_MOCK ? window.PTR_SUPABASE_MOCK : window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: (CFG.STORAGE_PREFIX || "") + "ptr2.auth" }
+      auth: { persistSession: true, autoRefreshToken: true, storage: store, storageKey: (CFG.STORAGE_PREFIX || "") + "ptr2.auth" }
     });
     return sb;
   }
@@ -42,6 +54,7 @@
     return r;
   }
 
+  // signing out is always for this device only: a store shares one account across its phones
   async function login(body) {
     const pm = await loadPublicMeta(); if (!pm.ok) return pm;
     let username = "", secret = "";
@@ -53,11 +66,11 @@
     const { error } = await client().auth.signInWithPassword({ email: emailOf(username), password: secret });
     if (error) return { ok: false, error: tr(error.message) };
     const s = await rpc("pt_session");
-    if (!s.ok) { await client().auth.signOut(); return s; }
+    if (!s.ok) { await client().auth.signOut({ scope: "local" }); return s; }
     if (body.role === "staff" && s.session.role === "store") {                 // one e-mail sign-in for every other role; stores use their PIN screen
-      await client().auth.signOut(); return { ok: false, error: "Đây là tài khoản cửa hàng. Vui lòng quay lại và chọn “Cửa hàng”." };
+      await client().auth.signOut({ scope: "local" }); return { ok: false, error: "Đây là tài khoản cửa hàng. Vui lòng quay lại và chọn “Cửa hàng”." };
     }
-    return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 30 };
+    return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 365 };
   }
 
   async function changePassword(body) {
@@ -102,7 +115,7 @@
       return m.ok ? Object.assign({}, pm, m, { stores: m.stores }) : Object.assign({ public: true }, pm);
     },
     login,
-    logout: async () => { await client().auth.signOut(); return { ok: true }; },
+    logout: async () => { await client().auth.signOut({ scope: "local" }); return { ok: true }; },
     session: () => rpc("pt_session"),
     change_password: changePassword,
     list: b => rpc("pt_list", { scope: b.scope || "mine", since: b.since || null }),

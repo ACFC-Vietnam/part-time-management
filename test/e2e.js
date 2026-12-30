@@ -46,7 +46,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   }
 
   await page.goto(BASE); await page.waitForSelector(".login");
-  ok((await page.locator("[data-group]").count()) === 2 && /Email công ty/.test(await text()), "two ways to sign in: store, e-mail"); ok(await page.locator("#botnav").isHidden() && await page.locator("#topnav").isHidden(), "no menu before sign-in"); await snap("login");
+  ok((await page.locator("[data-group]").count()) === 2 && /Email công ty/.test(await text()), "two ways to sign in: store, e-mail"); ok(/Liên hệ team HR để được hỗ trợ/.test(await text()) && (await page.locator('.login__foot a[href="mailto:luan.lephuocthanh@acfc.com.vn"]').count()) === 1, "support contact on the sign-in page"); ok(await page.locator("#botnav").isHidden() && await page.locator("#topnav").isHidden(), "no menu before sign-in"); await snap("login");
 
   // ---------- store request (urgent + normal day)
   console.log("• store request");
@@ -127,8 +127,21 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click("#modalBody [data-close]");
   await page.click(`.req:has-text("${code1}") [data-approve]`); await page.fill("#apNote", "OK, ưu tiên ngày gấp"); await page.click("#apOk");
   await page.waitForTimeout(700); ok((await toastText()).includes("Đã duyệt"), "approved toast");
-  await tab("inbox"); await page.waitForSelector(".inbox__item"); await snap("hrbp-inbox");
-  ok((await text()).includes("gửi yêu cầu"), "HRBP inbox has submission");
+  const url0 = await page.locator("#view h1").first().innerText();
+  await page.click("#bellBtn"); await page.waitForSelector("#notifPop .inbox__item"); await snap("hrbp-bell");
+  ok((await page.locator("#notifPop").innerText()).includes("gửi yêu cầu") && (await page.locator("#view h1").first().innerText()) === url0, "bell opens a panel over the same page");
+  const un0 = await page.locator("#notifPop .inbox__dot").count(), it0 = await page.locator("#notifPop .inbox__item").count(), b0 = Number(await page.locator("#bellN").innerText());
+  ok(un0 >= 1 && un0 === b0, "red dot on each unread one, same number on the bell", { un0, b0 });
+  await page.locator("#notifPop .inbox__item.is-unread").first().click(); await page.waitForSelector("#modalBody .timeline");
+  await page.click("#modalBody [data-close]"); await page.waitForTimeout(300);
+  ok(await page.locator("#notifPop").isVisible() && (await page.locator("#notifPop .inbox__dot").count()) === un0 - 1 && (await page.locator("#notifPop .inbox__item").count()) === it0 && (await page.locator("#notifPop .is-read").count()) >= 1, "checked one stays in the panel, dimmed, without a dot"); await snap("hrbp-bell-read");
+  await page.reload(); await page.waitForSelector("body.has-nav"); await page.waitForTimeout(500); await page.click("#bellBtn"); await page.waitForSelector("#notifPop .is-read"); ok((await page.locator("#notifPop .inbox__item").count()) === it0, "a reload keeps the session");
+  await page.mouse.click(5, 300); ok(await page.locator("#notifPop").isHidden(), "a tap outside closes it");
+  // back after more than 30 minutes: only the unread ones are in the panel, the rest on the full page
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("ptr.notif")); s.t -= 31 * 60e3; localStorage.setItem("ptr.notif", JSON.stringify(s)); }); await page.reload(); await page.waitForSelector("body.has-nav"); await page.waitForTimeout(500);
+  await page.click("#bellBtn"); await page.waitForTimeout(500); ok((await page.locator("#notifPop .is-read").count()) === 0 && (await page.locator("#notifPop .inbox__item").count()) === un0 - 1, "new session: checked ones are gone from the panel");
+  await page.click(".notif__all"); await page.waitForSelector("#notifPage .inbox__item"); ok((await page.locator("#notifPage .inbox__item").count()) >= it0 && /Trước đó/.test(await text()) && await page.locator("#notifPop").isHidden(), "all notifications page has the past ones"); await snap("hrbp-all-notif");
+  await tab("inbox"); await page.waitForTimeout(200); ok((await page.locator("#view .inbox__item").count()) === 0 && /Việc cần làm/.test(await text()), "To-do lists tasks, not notifications"); await snap("hrbp-todo");
   await tab("dash"); await page.waitForSelector(".kpi--urgent"); ok((await text()).includes("Yêu cầu gấp"), "dash urgent KPI"); await snap("hrbp-dash");
   ok(/còn tuyển FT/.test(await page.locator(".kpi--ft").innerText()) && /FT đang tuyển: 4/.test(await page.locator(".kpi--ft").innerText()) && /100%/.test(await page.locator(".kpi--ft .kpi__value").innerText()), "dash FT tile: 1/1 ticket at a store with open FT = 100%");
   await logout();
@@ -165,7 +178,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   const minus = page.locator(`#modalBody [data-day="${D(1)}"] [data-step="-1"]`);
   await minus.click(); await page.fill("#rdReason", "Nhân viên đi làm lại"); await page.click("#rdSave");
   await page.waitForTimeout(700); ok((await toastText()).includes("hủy 1"), "reduce open slot ok");
-  await tab("inbox"); await page.waitForSelector(".inbox__item"); ok((await text()).includes("duyệt"), "store inbox shows approval"); await snap("store-inbox");
+  await page.click("#bellBtn"); await page.waitForSelector("#notifPop .inbox__item"); ok((await page.locator("#notifPop").innerText()).includes("duyệt"), "store bell shows approval"); await snap("store-inbox");
   await logout();
 
   // ---------- audit pool + marketing
@@ -256,6 +269,14 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await loginStore("NIKE SAIGON CENTER HCM", "222222"); await page.waitForSelector("#pwNew");
   await page.fill("#pwNew", "12345"); await page.fill("#pwNew2", "12345"); await page.click("#pwOk"); ok((await page.locator("#pwErr").innerText()).includes("6 chữ số"), "PIN must be 6 digits");
   await page.fill("#pwNew", "654321"); await page.fill("#pwNew2", "654321"); await page.click("#pwOk"); await page.waitForSelector("#cal"); ok(true, "store PIN changed");
+  // stay signed in: ticked by default; not ticked = gone when the browser closes (a new page has no session storage)
+  await page.reload(); await page.waitForSelector("body.has-nav"); ok(await page.evaluate(() => !!localStorage.getItem("ptr.session3") && !sessionStorage.getItem("ptr.session3") && JSON.parse(localStorage.getItem("ptr.session3")).exp > Date.now() + 300 * 864e5), "ticked: still signed in after a reload, renewed for a year");
+  const p2 = await ctx.newPage(); await p2.goto(BASE); await p2.waitForSelector("body.has-nav"); ok(true, "ticked: a new window is signed in"); await p2.close();
+  await logout(); await page.click('[data-group="store"]'); ok(await page.locator("#fKeep").isChecked(), "box is ticked by default"); await page.uncheck("#fKeep"); await page.click("#backGroup");
+  await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "NIK"); await page.selectOption("#fCity", "Hồ Chí Minh"); await page.selectOption("#fStore", "NIKE SAIGON CENTER HCM"); await page.fill("#fPin", "654321"); await page.uncheck("#fKeep"); await page.click("#loginBtn"); await page.waitForSelector("#cal");
+  await page.reload(); await page.waitForSelector("#cal"); ok(await page.evaluate(() => !localStorage.getItem("ptr.session3") && !!sessionStorage.getItem("ptr.session3")), "not ticked: a reload keeps it, nothing is left in the browser");
+  const p3 = await ctx.newPage(); await p3.goto(BASE); await p3.waitForSelector(".login"); ok(true, "not ticked: a new window asks to sign in"); await p3.click('[data-group="store"]'); ok(!(await p3.locator("#fKeep").isChecked()), "the choice is remembered"); await p3.close();
+  await page.evaluate(() => { window.PTR_STORE.keep = true; });
   // wrong PIN
   await logout(); await page.click('[data-group="store"]'); await page.selectOption("#fBrand", "NIK"); await page.selectOption("#fCity", "Hồ Chí Minh");
   await page.fill("#fPin", "222222"); await page.click("#loginBtn"); await page.waitForTimeout(500); ok((await page.locator("#loginErr").innerText()).includes("Sai"), "old PIN refused");
@@ -278,9 +299,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.waitForSelector("#fgMsg.notice--ok"); ok(/Đã gửi yêu cầu tới Admin/.test(await page.locator("#fgMsg").innerText()), "forgot PIN sent to Admin"); await snap("forgot");
   await page.click("#modalBody [data-close]");
   await page.click("#backGroup"); await loginHR("admin", "admin12345");
-  await tab("inbox"); await page.waitForSelector('[data-go="admin"]');
-  ok(/xin đặt lại/.test(await page.locator('[data-go="admin"]').innerText()), "admin to-do shows reset request");
-  await page.click('[data-go="admin"]'); await page.waitForSelector("#rsBox .personrow"); await snap("admin-resets");
+  await tab("inbox"); await page.waitForSelector('[data-go="admin:users"]');
+  ok(/xin đặt lại/.test(await page.locator('[data-go="admin:users"]').innerText()), "admin to-do shows reset request");
+  await page.click('[data-go="admin:users"]'); await page.waitForSelector("#rsBox .personrow"); await snap("admin-resets");
   ok((await page.locator("#rsBox").innerText()).includes("Quản lý mới nhận ca"), "admin sees the request with its note");
   await page.click("#rsBox [data-rsno]"); await page.waitForTimeout(500); ok(await page.locator("#rsBox").isHidden(), "dismissed request leaves the list");
   await logout();
