@@ -14,7 +14,7 @@ async function seed() {
   const db = new Client({ host: "/tmp", port: 5499, user: "postgres", database: "ptr" }); await db.connect();
   await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox,
     public.machines, public.scan_uploads, public.att_batches, public.att_exports restart identity cascade; delete from auth.users; delete from public.holidays_dated;`);
-  await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0019_pay_rules.sql", "utf8"));
+  await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0019_pay_rules.sql", "utf8")); await db.query(fs.readFileSync(__dirname + "/../supabase/migrations/0036_policy_2027.sql", "utf8"));
   await db.query(`update public.settings set value = '90' where key = 'max_hours_month'`);
   await db.query(`update public.settings set value = case key when 'att_merge_min' then '3'::jsonb else '2'::jsonb end where key in ('att_merge_min','att_store_days')`);
   await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, mall_name) values

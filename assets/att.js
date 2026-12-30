@@ -21,10 +21,10 @@
   const ISSUE_FLAGS = ["no_scan", "missing_in", "missing_out", "wrong_location", "over_end", "no_shift", "unknown_person", "registration"];
   const STORE_ST = { pending: ["Chờ", ""], ok: ["Đồng ý", "ok"], disputed: ["Không đồng ý", "err"], no_answer: ["Chưa xác nhận", "warn"] };
   const HRBP_ST = { pending: ["Chờ", ""], accepted: ["Đã duyệt", "ok"], rejected: ["Từ chối", "err"] };
-  const POS_LABEL = p => p === "store" ? "Cửa hàng" : p === "audit" ? "Audit" : p === "marketing" ? "Event Staff (Marketing)" : p.indexOf("sp:") === 0 ? "Sale Project · " + p.slice(3) : p;
+  const POS_LABEL = p => p === "store" ? "Cửa hàng" : p === "optician" ? "Optician (OWNDAYS)" : p === "audit" ? "Audit" : p === "marketing" ? "Event Staff (Marketing)" : p.indexOf("sp:") === 0 ? "Sale Project · " + p.slice(3) : p;
   const BUCKET = { reg_day: "Ngày thường – ngày (06–22)", reg_night: "Ngày thường – đêm (22–06)", hol_day: "Ngày lễ – ngày", hol_night: "Ngày lễ – đêm" };
   const SETTING = {
-    max_hours_month: ["Giờ quy đổi tối đa / người / tháng", "giờ"], pay_threshold: ["Ngưỡng thu nhập / tháng (0 = chưa đặt)", "VND"],
+    max_hours_month: ["Giờ quy đổi tối đa / người / tháng", "giờ"], max_hours_month_hl: ["Giờ quy đổi tối đa / người / tháng · Hạ Long (từ 01/2027)", "giờ"], pay_threshold: ["Thu nhập tối đa / người / tháng, từ 01/2027 (chỉ cảnh báo, 0 = không đặt)", "VND"],
     att_reach_before_min: ["Quẹt trước giờ vào ca tối đa", "phút"], att_reach_after_min: ["Quẹt sau giờ hết ca tối đa", "phút"],
     att_b2b_gap_min: ["Khoảng cách tối đa để tính là Liền ca", "phút"], att_reg_guard_days: ["Ngày đăng ký vân tay: trong vòng … ngày sau khi TA xác minh", "ngày"],
     att_over_end_min: ["Quẹt ra sau giờ hết ca từ … thì đánh dấu “Ra sau giờ ca”", "phút"],
@@ -625,7 +625,7 @@
       <td class="l" data-l="Ca">${std}${l.place && A.batch && l.place !== A.batch.batch.label ? `<div class="hint">${esc(l.place)}</div>` : ""}</td>
       <td class="l" data-l="Vào">${inOutCell(l, "in")}</td><td class="l" data-l="Ra">${inOutCell(l, "out")}</td>
       <td class="l" data-l="Giờ">${hoursCell(v)}</td><td data-l="Quy đổi"><b>${num(v.conv)}</b>${A.version === "w" && Number(l.a.conv) !== Number(l.w.conv) ? `<div class="hint">thực tế ${num(l.a.conv)}</div>` : ""}</td>
-      ${showPay ? `<td data-l="Tạm tính">${l.pay ? vnd(A.version === "a" ? l.pay.a : l.pay.w) : ""}${l.pay && l.pay.rate ? `<div class="hint">${num(l.pay.rate / 1000, 0)}K/h</div>` : ""}</td>` : ""}
+      ${showPay ? `<td data-l="Tạm tính">${l.pay ? vnd(A.version === "a" ? l.pay.a : l.pay.w) : ""}${l.pay && l.pay.rate ? `<div class="hint">${num(l.pay.rate / 1000, 0)}K/h${Number(A.version === "a" ? l.pay.aAllow : l.pay.wAllow) ? ` · +${num((A.version === "a" ? l.pay.aAllow : l.pay.wAllow) / 1000, 0)}K ca đêm` : ""}</div>` : ""}</td>` : ""}
       <td class="l atnotes c-full">${notes}</td><td class="l" data-l="Cửa hàng">${pill(STORE_ST, l.store.status)}${l.store.lateUsed ? ' <span class="hint">(cập nhật lại)</span>' : ""}${l.adjRole === "ta" && l.store.status === "ok" && l.adjAt > (l.store.at || "") ? '<div class="hint">TA sửa sau đó</div>' : ""}</td>
       <td class="l" data-l="HRBP">${pill(HRBP_ST, l.hrbp.status)}</td><td class="l c-full c-act">${act}</td></tr>`;
   }
@@ -721,7 +721,7 @@
     view.innerHTML = `
       <div class="listhead"><div><h1 class="page-title">Tổng hợp giờ</h1>
         <p class="page-sub" style="margin:0">Giờ chính thức (trong ca + điều chỉnh đã duyệt). <b>Dự kiến cuối tháng</b> = giờ đã chấm + giờ các ca đã xếp còn lại (quy đổi).
-        ${P ? ` Giới hạn <b>${num(P.cap)}</b> giờ quy đổi${P.pay && P.threshold > 0 ? ` · ngưỡng thu nhập <b>${vnd(P.threshold)}</b>` : P.pay ? " · ngưỡng thu nhập chưa đặt" : ""}.` : ""}</p></div>
+        ${P ? ` Giới hạn <b>${num(P.cap)}</b> giờ quy đổi${P.month >= "2027-01" ? " (Hạ Long thấp hơn)" : ""}${P.threshold > 0 ? ` · thu nhập tối đa <b>${vnd(P.threshold)}</b>` : ""}.` : ""}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="pmRe">↻ Làm mới</button></div>
       <div class="toolbar"><select class="select" id="pmM" style="max-width:220px">${months.map(m => `<option value="${m}"${m === A.peopleMonth ? " selected" : ""}>Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}</option>`).join("")}</select>
         ${P ? `<label class="check"><input type="checkbox" id="pmW"${A.peopleWarn ? " checked" : ""}> Chỉ người cảnh báo</label>` : ""}</div>
@@ -737,7 +737,7 @@
         <tbody>${list.map(p => `<tr class="${p.level ? "lv-" + p.level : ""}"><td class="l"><b>${esc(p.name)}</b> <span class="hint mono">${esc(p.msnv)}</span></td><td>${p.shifts}</td>
           <td>${num(p.rd, 2)}</td><td>${num(p.rn, 2)}</td><td>${num(p.hd, 2)}</td><td>${num(p.hn, 2)}</td><td><b>${num(p.conv)}</b></td><td><b>${num(p.projected)}</b></td>
           ${P.pay ? `<td>${vnd(p.pay)}</td><td>${vnd(p.projectedPay)}</td>` : ""}<td>${p.issues || "–"}</td>
-          <td class="l">${p.level === "red" ? '<span class="tag tag--err">Vượt</span>' : p.level === "amber" ? '<span class="tag tag--warn">Sắp chạm</span>' : ""}</td></tr>`).join("") || `<tr><td class="l hint" colspan="12">Không có dữ liệu.</td></tr>`}</tbody></table></div>`}`;
+          <td class="l">${p.level === "red" ? '<span class="tag tag--err">' + (p.overHours && p.overIncome ? "Vượt giờ và thu nhập" : p.overIncome ? "Vượt thu nhập" : "Vượt giờ") + "</span>" : p.level === "amber" ? '<span class="tag tag--warn">Sắp chạm</span>' : ""}</td></tr>`).join("") || `<tr><td class="l hint" colspan="12">Không có dữ liệu.</td></tr>`}</tbody></table></div>`}`;
     view.querySelector("#pmM").addEventListener("change", e => { A.peopleMonth = e.target.value; A.people = null; renderPeople(view); });
     view.querySelector("#pmRe").addEventListener("click", () => { A.people = null; renderPeople(view); });
     const w = view.querySelector("#pmW"); if (w) w.addEventListener("change", e => { A.peopleWarn = e.target.checked; renderPeople(view); });
@@ -825,11 +825,11 @@
   }
   function adRates(el, D, reload) {
     if (!D.rates) { el.innerHTML = `<div class="notice atn notice--info">Đơn giá chỉ hiển thị cho HRBP, Manager, C&B Lead và Admin.</div>`; return; }
-    el.innerHTML = `<p class="hint" style="margin:0 0 10px">Dòng chỉ định vị trí ưu tiên hơn dòng “mọi vị trí”; dòng chỉ định khu vực ưu tiên hơn “mọi khu vực”; sau đó là ngày hiệu lực mới nhất. Đơn giá theo <b>ngày làm việc</b> của từng giờ.</p>
+    el.innerHTML = `<p class="hint" style="margin:0 0 10px">Dòng chỉ định vị trí ưu tiên hơn dòng “mọi vị trí”; dòng chỉ định khu vực ưu tiên hơn “mọi khu vực”; sau đó là ngày hiệu lực mới nhất. Đơn giá theo <b>ngày làm việc</b> của từng giờ. Dòng đủ 4 đơn giá: tiền = giờ làm (làm tròn 0,5 giờ mỗi ca) × đơn giá từng loại giờ. Dòng chỉ có giá ngày thường: nhân hệ số như trước 2027. <b>Phụ cấp ca đêm</b> cho mỗi ca có hơn 2 giờ đêm (22:00–06:00).</p>
       ${D.edit.rates ? `<div class="toolbar"><button class="btn btn--primary btn--sm" type="button" id="rtAdd">+ Thêm đơn giá</button></div>` : ""}
-      <div class="card tscroll tablecard"><table class="dtable atsticky admintable"><thead><tr><th class="l">Vị trí</th><th class="l">Khu vực</th><th>Đơn giá / giờ</th><th class="l">Hiệu lực</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
+      <div class="card tscroll tablecard"><table class="dtable atsticky admintable"><thead><tr><th class="l">Vị trí</th><th class="l">Khu vực</th><th>Ngày thường</th><th>Ca đêm</th><th>Lễ / Tết</th><th>Đêm lễ</th><th>Phụ cấp ca đêm</th><th class="l">Hiệu lực</th><th class="l">Ghi chú</th><th class="l"></th></tr></thead><tbody>
       ${D.rates.map(r => `<tr><td class="l">${r.positions.length ? r.positions.map(p => esc(POS_LABEL(p))).join(", ") : "<i>Mọi vị trí (mặc định)</i>"}</td>
-        <td class="l">${r.areas.length ? esc(r.areas.join(", ")) : "<i>Mọi khu vực</i>"}</td><td><b>${vnd(r.rate)}</b></td>
+        <td class="l">${r.areas.length ? esc(r.areas.join(", ")) : "<i>Mọi khu vực</i>"}</td><td data-l="Ngày thường"><b>${vnd(r.rate)}</b></td>${[["night", "Ca đêm"], ["hol", "Lễ / Tết"], ["holNight", "Đêm lễ"]].map(([k, l]) => `<td data-l="${l}">${r[k] ? vnd(r[k]) : '<span class="hint">hệ số</span>'}</td>`).join("")}<td data-l="Phụ cấp ca đêm">${r.allow ? vnd(r.allow) : "–"}</td>
         <td class="l">${r.from ? esc(dmyFull(r.from)) : "…"} → ${r.to ? esc(dmyFull(r.to)) : "…"}</td><td class="l">${esc(r.note || "")}</td>
         <td class="l">${r.locked ? '<span class="tag" title="Đã dùng cho bảng công đã chốt">🔒 đã dùng</span>' : D.edit.rates ? `<button class="linkbtn" type="button" data-rt="${r.id}">Sửa</button> · <button class="linkbtn" type="button" data-rtdel="${r.id}">Xoá</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`;
@@ -842,25 +842,29 @@
     }));
   }
   function rateModal(r, D, reload) {
-    r = r || { positions: [], areas: [], rate: "", from: "", to: "", note: "" };
+    r = r || { positions: [], areas: [], rate: "", night: "", hol: "", holNight: "", allow: "", from: "", to: "", note: "" };
     const M = U().openModal(`<h2 class="modal__title">${r.id ? "Sửa" : "Thêm"} đơn giá</h2>
       <div class="field"><span class="field__label">Vị trí (bỏ trống = mọi vị trí)</span><div class="atchecks">${D.positions.map(p => `<label class="check"><input type="checkbox" data-pos="${esc(p)}"${r.positions.includes(p) ? " checked" : ""}> ${esc(POS_LABEL(p))}</label>`).join("")}</div></div>
       <div class="field"><span class="field__label">Khu vực (bỏ trống = mọi khu vực)</span><div class="atchecks">${D.areas.map(a => `<label class="check"><input type="checkbox" data-area="${esc(a)}"${r.areas.includes(a) ? " checked" : ""}> ${esc(a)}</label>`).join("")}</div></div>
-      <div class="row2"><label class="field"><span class="field__label">Đơn giá / giờ (VND)</span><input class="input" type="number" min="1" id="rtR" value="${esc(r.rate)}"></label>
-        <label class="field"><span class="field__label">Ghi chú</span><input class="input" id="rtN" value="${esc(r.note)}"></label></div>
+      <div class="field__label">Đơn giá / giờ (VND)</div>
+      <div class="atmult" style="margin-bottom:12px">${[["rtR", "Ngày thường", r.rate], ["rtNi", "Ca đêm", r.night], ["rtH", "Lễ / Tết", r.hol], ["rtHn", "Đêm lễ", r.holNight], ["rtAl", "Phụ cấp ca đêm / ca", r.allow || ""]].map(([id, l, v]) =>
+        `<label class="field" style="margin:0"><span class="field__label">${l}</span><input class="input" type="number" min="0" id="${id}" value="${esc(v == null ? "" : v)}"></label>`).join("")}</div>
+      <label class="field"><span class="field__label">Ghi chú</span><input class="input" id="rtN" value="${esc(r.note)}"></label>
       <div class="row2"><label class="field"><span class="field__label">Từ ngày (trống = không giới hạn)</span><input class="input" type="date" id="rtF" value="${esc(r.from || "")}"></label>
         <label class="field"><span class="field__label">Đến ngày</span><input class="input" type="date" id="rtT" value="${esc(r.to || "")}"></label></div>
       <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Huỷ</button><button class="btn btn--primary" type="button" id="rtS">Lưu</button></div>`, true);
     M.querySelector("#rtS").addEventListener("click", async ev => {
       const payload = { id: r.id || null, positions: [...M.querySelectorAll("[data-pos]:checked")].map(x => x.dataset.pos), areas: [...M.querySelectorAll("[data-area]:checked")].map(x => x.dataset.area),
-        rate: M.querySelector("#rtR").value, from: M.querySelector("#rtF").value, to: M.querySelector("#rtT").value, note: M.querySelector("#rtN").value };
+        rate: M.querySelector("#rtR").value, night: M.querySelector("#rtNi").value, hol: M.querySelector("#rtH").value, holNight: M.querySelector("#rtHn").value, allow: M.querySelector("#rtAl").value, from: M.querySelector("#rtF").value, to: M.querySelector("#rtT").value, note: M.querySelector("#rtN").value };
       U().busy(ev.currentTarget, true); const x = await U().api("pay_rate", { payload }); U().busy(ev.currentTarget, false);
       if (x.ok) { U().closeModal(); U().toast("Đã lưu đơn giá. Bảng công chưa chốt được tính lại."); reload(); } else U().toast(x.error, true);
     });
   }
   function adMult(el, D, reload) {
     const ed = D.edit;
-    el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Dùng cho giới hạn giờ quy đổi và tạm tính lương. Đêm lễ chưa đặt → tạm dùng hệ số ngày lễ.</p>
+    // days in a row with the same name are one holiday period
+    const spans = []; D.holidaysDated.forEach(h => { const z = spans[spans.length - 1]; if (z && z.name === h.name && U().addDaysIso(z.to, 1) === h.d) { z.to = h.d; z.n++; } else spans.push({ d: h.d, to: h.d, name: h.name, n: 1 }); });
+    el.innerHTML = `<div class="card section"><div class="section__head" style="margin-bottom:4px"><h3 class="section__title">Hệ số quy đổi</h3></div><p class="hint" style="margin:0 0 12px">Chỉ dùng cho <b>ca trước 01/01/2027</b>. Từ 2027, tiền và giờ quy đổi tính theo 4 đơn giá ở mục Đơn giá (giờ quy đổi = đơn giá của giờ đó ÷ đơn giá ngày thường).</p>
       <div class="atmult">${Object.keys(BUCKET).map(k => `<label class="field" style="margin:0"><span class="field__label">${esc(BUCKET[k])}</span>
         <input class="input" type="number" step="0.05" min="0" data-mult="${k}" value="${D.multipliers[k] == null ? "" : D.multipliers[k]}" placeholder="chưa đặt"${ed.multipliers ? "" : " disabled"}></label>`).join("")}</div></div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ cố định hằng năm</h3></div>
@@ -868,18 +872,20 @@
           <td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hfon="${h.md}" data-on="${h.active ? 0 : 1}" data-name="${esc(h.name)}">${h.active ? "Tắt" : "Bật"}</button> · <button class="linkbtn" type="button" data-hfdel="${h.md}">Xoá</button>` : ""}</td></tr>`).join("")}</tbody></table>
         ${ed.holidays ? `<div class="atform"><input class="input" id="hfD" placeholder="DD/MM" style="max-width:110px"><input class="input" id="hfN" placeholder="Tên ngày lễ"><button class="btn btn--ghost" type="button" id="hfAdd">+ Thêm</button></div>` : ""}</div>
       <div class="card section" style="margin-top:12px"><div class="section__head"><h3 class="section__title">Ngày lễ theo năm (Tết, Giỗ Tổ, ngày nghỉ bù…)</h3></div>
-        <table class="dtable atsticky admintable"><tbody>${D.holidaysDated.map(h => `<tr><td class="l">${esc(dmyFull(h.d))}</td><td class="l">${esc(h.name)}</td><td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hddel="${h.d}">Xoá</button>` : ""}</td></tr>`).join("") || `<tr><td class="l hint">Chưa có.</td></tr>`}</tbody></table>
-        ${ed.holidays ? `<div class="atform"><input class="input" type="date" id="hdD"><input class="input" id="hdN" placeholder="Tên (VD: Tết Nguyên Đán)"><button class="btn btn--ghost" type="button" id="hdAdd">+ Thêm</button></div>` : ""}</div>`;
+        <table class="dtable atsticky admintable holtable"><tbody>${spans.map(h => `<tr><td class="l">${esc(dmyFull(h.d))}${h.n > 1 ? " → " + esc(dmyFull(h.to)) : ""} <span class="hint">· ${h.n} ngày</span></td><td class="l">${esc(h.name)}</td><td class="l">${ed.holidays ? `<button class="linkbtn" type="button" data-hddel="${h.d}" data-to="${h.to}">Xoá</button>` : ""}</td></tr>`).join("") || `<tr><td class="l hint">Chưa có.</td></tr>`}</tbody></table>
+        ${ed.holidays ? `<div class="atform athol"><label class="field"><span class="field__label">Từ ngày</span><input class="input" type="date" id="hdD"></label><label class="field"><span class="field__label">Đến ngày</span><input class="input" type="date" id="hdT"></label><label class="field athol__n"><span class="field__label">Tên ngày lễ</span><input class="input" id="hdN" placeholder="VD: Tết Nguyên Đán"></label><button class="btn btn--ghost" type="button" id="hdAdd">+ Thêm</button></div>` : ""}</div>`;
     const call = async (action, payload, btn, msg) => { if (!U().leaveOK()) return; U().busy(btn, true); const r = await U().api(action, payload); U().busy(btn, false); if (r.ok) { U().toast(msg); reload(); } else U().toast(r.error, true); };
     if (ed.multipliers) U().bindSave(document.getElementById("adGrid"), el, { done: "Đã lưu hệ số. Bảng công chưa chốt được tính lại.", after: reload,
       items: [...el.querySelectorAll("[data-mult]")].map(x => ({ el: x, label: BUCKET[x.dataset.mult], check: v => x.validity.badInput || Number(v) < 0 ? "nhập một số từ 0 trở lên." : "",
         save: v => U().api("pay_mult", { bucket: x.dataset.mult, factor: v === "" ? null : Number(v) }) })) });
     el.querySelectorAll("[data-hfon]").forEach(b => b.addEventListener("click", ev => call("pay_holiday", { payload: { kind: "fixed", md: b.dataset.hfon, name: b.dataset.name, active: b.dataset.on === "1" } }, ev.currentTarget, "Đã lưu.")));
     el.querySelectorAll("[data-hfdel]").forEach(b => b.addEventListener("click", ev => { if (confirm("Xoá ngày lễ này?")) call("pay_holiday", { payload: { kind: "fixed", md: b.dataset.hfdel, delete: true } }, ev.currentTarget, "Đã xoá."); }));
-    el.querySelectorAll("[data-hddel]").forEach(b => b.addEventListener("click", ev => { if (confirm("Xoá ngày lễ này?")) call("pay_holiday", { payload: { kind: "dated", d: b.dataset.hddel, delete: true } }, ev.currentTarget, "Đã xoá."); }));
+    el.querySelectorAll("[data-hddel]").forEach(b => b.addEventListener("click", ev => { if (confirm(b.dataset.to !== b.dataset.hddel ? "Xoá cả đợt nghỉ lễ này?" : "Xoá ngày lễ này?")) call("pay_holiday", { payload: { kind: "dated", d: b.dataset.hddel, to: b.dataset.to, delete: true } }, ev.currentTarget, "Đã xoá."); }));
     const hf = el.querySelector("#hfAdd"); if (hf) hf.addEventListener("click", ev => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(el.querySelector("#hfD").value.trim());
       if (!m) { U().toast("Nhập ngày dạng DD/MM.", true); return; } call("pay_holiday", { payload: { kind: "fixed", md: U().pad(m[2]) + "-" + U().pad(m[1]), name: el.querySelector("#hfN").value.trim(), active: true } }, ev.currentTarget, "Đã thêm."); });
-    const hd = el.querySelector("#hdAdd"); if (hd) hd.addEventListener("click", ev => call("pay_holiday", { payload: { kind: "dated", d: el.querySelector("#hdD").value, name: el.querySelector("#hdN").value.trim() } }, ev.currentTarget, "Đã thêm."));
+    const hd = el.querySelector("#hdAdd"), hs = el.querySelector("#hdD"), ht = el.querySelector("#hdT");
+    if (hs) hs.addEventListener("change", () => { ht.min = hs.value; if (!ht.value || ht.value < hs.value) ht.value = hs.value; });
+    if (hd) hd.addEventListener("click", ev => call("pay_holiday", { payload: { kind: "dated", d: hs.value, to: ht.value, name: el.querySelector("#hdN").value.trim() } }, ev.currentTarget, "Đã thêm."));
   }
   function adCycles(el, D, reload) {
     el.innerHTML = `<p class="hint" style="margin:0 0 10px">Tháng thường tự tạo: cửa hàng xác nhận trước 14:00 ngày 7 tháng sau · HRBP gửi C&B ngày 8 · trả lương ngày 15 (lùi về thứ Sáu nếu rơi cuối tuần). Kỳ chia / trả sớm thêm tay.</p>

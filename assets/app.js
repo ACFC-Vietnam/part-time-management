@@ -570,6 +570,7 @@
             <div class="section__head"><h2 class="section__title">${step()}${isAudit() ? "Nhóm cửa hàng kiểm kê" : "Cửa hàng"} <span class="en">· ${isAudit() ? "Stores" : "Store"}</span></h2><span class="hint" id="pickCount"></span></div>
             ${storePickerHTML()}
           </div>` : ""}
+          <div id="optBox"></div>
           <div class="section">
             <div class="section__head"><h2 class="section__title">${step()}Ca làm việc <span class="en">· Shift</span></h2></div>
             ${quick.length ? `<div class="chips-label">Chọn nhanh</div><div class="chips" id="quickShifts">${quick.map(q => {
@@ -725,6 +726,7 @@
   }
 
   function renderSummary() {
+    renderOpt();
     const d = state.draft, keys = Object.keys(d.days).sort(), per = sum(d.days), audit = isAudit();
     const dur = durationText(d.start, d.end), ev = activeEvent();
     document.getElementById("duration").innerHTML = dur ? `Thời lượng: <b>${dur}</b>` : (d.start && d.start === d.end ? '<span style="color:var(--err)">Giờ bắt đầu và kết thúc trùng nhau.</span>' : "");
@@ -748,9 +750,22 @@
     document.querySelector("#sumbar [data-submit]").disabled = !ready;
   }
 
+  // OWNDAYS stores choose Sales or Optician (0036): the hourly rate depends on it. Sales unless changed.
+  const optBrand = name => { const s = ((state.meta || {}).stores || []).find(x => x[2] === name); return !!s && (state.meta.opticianBrands || []).indexOf(s[0]) >= 0; };
+  const canOpt = () => !isDept() && !isAudit() && !isProject() && !isSP() && optBrand(pickStores() ? state.draft.stores[0] : sess().store);
+  const optChips = on => `<div class="chips" role="radiogroup" aria-label="Vị trí">${[["", (state.meta.positions || {}).store || "Part-time Sales Staff"], ["Optician", "Optician"]].map(([v, l]) => `<button type="button" class="chip" role="radio" data-opt="${v}" aria-pressed="${on === v}" aria-checked="${on === v}">${esc(l)}</button>`).join("")}</div>`;
+  function renderOpt() {
+    const d = state.draft, el = document.getElementById("optBox"); if (!el) return;
+    if (!canOpt()) { el.innerHTML = ""; if (!isProject()) d.position = ""; return; }
+    if (el.dataset.on === d.position && el.innerHTML) return;
+    el.dataset.on = d.position;
+    el.innerHTML = `<div class="section"><div class="section__head"><h2 class="section__title">Vị trí <span class="en">· Position</span></h2></div>${optChips(d.position)}
+      <p class="hint" style="margin:8px 0 0">Mỗi yêu cầu là 1 vị trí. Cần cả hai thì gửi 2 yêu cầu.</p></div>`;
+    el.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { d.position = b.dataset.opt; renderSummary(); }));
+  }
   function renderDup() {
     const d = state.draft, el = document.getElementById("dupNotice"); if (!el) return;
-    const same = !pickStores() && !isProject() && state.list && d.start && d.end ? state.list.requests.filter(r => r.start === d.start && r.end === d.end && r.upcoming > 0) : [];
+    const same = !pickStores() && !isProject() && state.list && d.start && d.end ? state.list.requests.filter(r => r.start === d.start && r.end === d.end && r.upcoming > 0 && (r.position === "Optician") === (d.position === "Optician")) : [];
     el.innerHTML = same.length ? `<div class="notice notice--warn"><span class="notice__icon">⚠</span><div>
       Cửa hàng đã có yêu cầu ca <b>${shiftLabel(d.start, d.end)}</b> (${esc(same[0].code)}, ${same[0].upcoming} ngày sắp tới · ${esc(STATE_LABEL[same[0].state] || "")}). Gửi thêm sẽ tạo <b>yêu cầu mới</b>, cộng thêm số người.</div></div>` : "";
   }
@@ -762,7 +777,7 @@
       <h2 class="modal__title" id="modalTitle">Xác nhận gửi yêu cầu</h2>
       <p class="hint" style="margin:0 0 12px">${esc(sess().role === "store" ? sess().store : sess().name)}${ev ? " · Sale Project " + esc(ev.name) : ""}</p>
       ${isProject() && ev ? `<div class="summary__line"><span>Địa điểm</span><b style="text-align:right;font-weight:600">${esc(ev.location)} · ${esc(ev.city)}</b></div>
-      <div class="summary__line"><span>Vị trí</span><b>${esc(d.position)}</b></div>` : ""}
+      <div class="summary__line"><span>Vị trí</span><b>${esc(d.position)}</b></div>` : canOpt() ? `<div class="summary__line"><span>Vị trí</span><b>${esc(d.position || (state.meta.positions || {}).store || "")}</b></div>` : ""}
       ${pickStores() ? `<div class="summary__line"><span>${audit ? `Nhóm cửa hàng (${d.stores.length})` : "Cửa hàng"}</span><b style="text-align:right;font-weight:600">${d.stores.map(esc).join("<br>")}</b></div>` : ""}
       <div class="summary__line"><span>Ca</span><b>${shiftLabel(d.start, d.end)} · ${durationText(d.start, d.end)}</b></div>
       <div class="summary__line"><span>Số ngày / lượt người</span><b>${keys.length} ngày · ${sum(d.days)} lượt${audit ? " (cả nhóm)" : ""}</b></div>
@@ -779,7 +794,7 @@
         urgentReason: d.urgentReason, days: d.days };
       if (audit) payload.stores = d.stores.slice();
       if (pickOne()) payload.store = d.stores[0];
-      if (isProject()) payload.position = d.position;
+      if (isProject() || d.position && canOpt()) payload.position = d.position;
       const res = await api("submit", { payload });
       if (!res.ok) { busy(ev2.currentTarget, false); const e = body.querySelector("#submitErr"); e.textContent = res.error; e.hidden = false; return; }
       closeModal(); showSuccess(res, d); state.draft = newDraft(); if (isRequester()) loadList(); else state.hr = null; pollCounts();
@@ -873,7 +888,7 @@
     return `<article class="card req${r.urgent && r.state === "pending" ? " is-urgent" : ""}">
       ${hr || pickStores() || isProject() ? `<div class="req__store">${esc(r.store)}<span class="hint"> · ${esc(r.city)}${r.type !== "store" ? " · " + esc(TYPE_LABEL[r.type] || r.type) : ""}</span></div>` : ""}
       <div class="req__top"><div><div class="req__time">${shiftLabel(r.start, r.end)}${r.urgent ? ' <span class="urgtag">GẤP</span>' : ""}${r.backdate ? ' <span class="badge badge--back">Nhập bù</span>' : ""}</div>
-        <div class="req__code">${esc(r.code)}${r.event && r.brand !== "SP" ? " · Sale Project " + esc(r.event) : ""}${hr || isProject() ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
+        <div class="req__code">${esc(r.code)}${r.event && r.brand !== "SP" ? " · Sale Project " + esc(r.event) : ""}${hr || isProject() || r.position === "Optician" ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
       ${hr ? ftChipHTML(r) : ""}
       ${hr && r.hc ? window.PTR_HC.row(r.hc, false, { id: r.storeId, name: r.store }) : ""}
@@ -1223,7 +1238,7 @@
   // ---- HRBP: nhập bù (backdate / same-day) on behalf of a requester, with an email reference
   function renderBackdate(view) {
     const m = state.meta, today = m.today;
-    const B = state.backdate || (state.backdate = { kind: "store", requester: "", stores: [], start: "", end: "", reason: "", note: "", ref: "", days: {}, month: today.slice(0, 7), focus: null, defaultHc: 1 });
+    const B = state.backdate || (state.backdate = { position: "", kind: "store", requester: "", stores: [], start: "", end: "", reason: "", note: "", ref: "", days: {}, month: today.slice(0, 7), focus: null, defaultHc: 1 });
     const scope = B.kind === "audit" ? "audit" : B.kind === "marketing" ? "marketing" : "store";
     const list = reasonsFor(scope);
     view.innerHTML = `
@@ -1238,6 +1253,7 @@
           <label class="field" style="margin-top:12px"><span class="field__label">${B.kind === "audit" ? "Nhóm cửa hàng (cùng miền, cách nhau bởi dấu ;)" : "Cửa hàng"} <span class="reqmark">*</span></span>
             ${B.kind === "audit" ? `<textarea class="textarea" id="bdStores" placeholder="OWNDAYS PARC MALL HCM; NIKE SAIGON CENTER HCM">${esc(B.stores.join("; "))}</textarea>`
               : `<select class="select" id="bdStore"><option value="">Chọn cửa hàng</option>${m.stores.map(s => `<option ${B.stores[0] === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select>`}</label>
+          <div id="bdOpt" style="margin-top:12px"></div>
         </div>
         <div class="section">
           <h2 class="section__title">Ca, ngày, lý do</h2>
@@ -1261,12 +1277,15 @@
       B.start = view.querySelector("#bdS").value; B.end = view.querySelector("#bdE").value; B.note = view.querySelector("#bdNote").value; B.ref = view.querySelector("#bdRef").value;
     };
     view.querySelector("#bdKind").addEventListener("click", e => { const b = e.target.closest("[data-kind]"); if (!b) return; read(); B.kind = b.dataset.kind; B.reason = ""; B.stores = []; B.requester = ""; renderBackdate(view); });
+    const drawOpt = () => { const el = view.querySelector("#bdOpt"), sel = view.querySelector("#bdStore"), on = B.kind === "store" && sel && optBrand(sel.value); if (!on) B.position = "";
+      el.innerHTML = on ? `<div class="field__label">Vị trí</div>${optChips(B.position)}` : ""; el.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { B.position = b.dataset.opt; drawOpt(); })); };
+    drawOpt(); const bs = view.querySelector("#bdStore"); bs && bs.addEventListener("change", drawOpt);
     view.querySelector("#bdReasons").addEventListener("click", e => { const b = e.target.closest("[data-reason]"); if (!b) return; B.reason = b.dataset.reason; view.querySelectorAll("#bdReasons [data-reason]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
     Calendar(view.querySelector("#bdCal"), Object.assign(B, { first: addDaysIso(today, -60), last: addDaysIso(today, 30), today, minDay: addDaysIso(today, -60), can: iso => iso >= addDaysIso(today, -60) && iso <= addDaysIso(today, 30) }), () => {});
     view.querySelector("#bdGo").addEventListener("click", async ev => {
       read(); const e = view.querySelector("#bdErr"); e.hidden = true;
       const payload = { start: B.start, end: B.end, reason: B.reason, note: B.note, backdateRef: B.ref, days: B.days };
-      if (B.kind === "store") payload.store = B.stores[0]; else { payload.requester = B.requester; if (B.kind === "audit") payload.stores = B.stores; else payload.store = B.stores[0]; }
+      if (B.kind === "store") { payload.store = B.stores[0]; if (B.position) payload.position = B.position; } else { payload.requester = B.requester; if (B.kind === "audit") payload.stores = B.stores; else payload.store = B.stores[0]; }
       busy(ev.currentTarget, true, "Đang tạo…");
       const res = await api("backdate", { payload });
       busy(ev.currentTarget, false);
@@ -1366,7 +1385,7 @@
     const [a, b] = await Promise.all([api("ta_shifts"), T.cands ? Promise.resolve({ ok: true, candidates: T.cands, hours: T.hours, maxHoursMonth: T.maxH }) : api("ta_candidates")]);
     T.loading = false;
     if (a.ok) { T.shifts = a.shifts; T.today = a.today; T.from = a.from; } else if (!a.relogin) toast(a.error, true);
-    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 90); } else if (!b.relogin) toast(b.error, true);
+    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 90); T.maxHl = Number(b.maxHoursHl) || T.maxH; } else if (!b.relogin) toast(b.error, true);
     if (state.session && !silent) drawTA();
   }
 
@@ -1445,6 +1464,13 @@
     view.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => { state.ta.mode = b.dataset.mode; drawTA(); }));
   }
   const shiftHrs = (a, b) => { const h = hoursSplit(a + "-" + b); return Math.round((h.day + h.night) * 10) / 10; };
+  // monthly limit in converted hours: lower from 2027 for anyone with a shift in Hạ Long that month (the database has the last word)
+  const HL_CITY = "Quảng Ninh";
+  function capFor(mo, city, info) {
+    const T = state.ta, base = Number((info || {}).maxHoursMonth) || T.maxH || 90, hl = Number((info || {}).maxHoursHl) || T.maxHl || base;
+    return mo >= "2027-01" && (city === HL_CITY || ((info || {}).hlMonths || []).indexOf(mo) >= 0) ? Math.min(base, hl) : base;
+  }
+  const incomeHTML = r => (r.incomeOver || []).length ? `<div class="notice notice--err" style="margin-top:8px"><span class="notice__icon">!</span><div><b>Thu nhập dự kiến ${r.incomeOver.map(monLabel).join(", ")} vượt mức tối đa / tháng</b> theo quy định 2027. Ca vẫn được lưu; vui lòng cân nhắc xếp bớt.</div></div>` : "";
   const monLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
   function slotOf(k) {
     const T = state.ta, [id, d] = k.split("|"), x = T.shifts.find(s => String(s.id) === id);
@@ -1468,14 +1494,13 @@
     if (b) return `Trùng ca ${b.start}–${b.end} ${dm(b.date)} tại ${b.store}`;
     const c = chosen.find(o => o.key !== slot.key && overlaps(o, slot));
     if (c) return `Trùng với ca đã chọn ${c.start}–${c.end} ${dm(c.date)} tại ${c.store}`;
-    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 90;
+    const mo = slot.date.slice(0, 7), cap = capFor(mo, chosen.concat(slot).some(o => o.city === HL_CITY && o.date.slice(0, 7) === mo) ? HL_CITY : slot.city, info);
     const used = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.key !== slot.key && o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0);
     if (used + slot.hrs > cap + 1e-9) return `Vượt ${fmtN(cap, 1)} giờ ${monLabel(mo)} (còn ${fmtN(Math.max(0, cap - used), 1)} giờ, ca này ${fmtN(slot.hrs, 1)} giờ)`;
     return "";
   }
   function hoursBarsHTML(info, chosen, months) {
-    const cap = Number(info.maxHoursMonth) || 90;
-    return `<div class="hoursrow">${months.map(mo => { const p = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0), left = Math.max(0, cap - p);
+    return `<div class="hoursrow">${months.map(mo => { const cap = capFor(mo, chosen.some(o => o.city === HL_CITY && o.date.slice(0, 7) === mo) ? HL_CITY : "", info), p = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0), left = Math.max(0, cap - p);
       return `<div class="hourscell${left < 4 ? " is-low" : ""}"><div class="hourscell__top"><b>${monLabel(mo)}</b><span>${fmtN(p, 1)}/${fmtN(cap, 1)}h · còn <b>${fmtN(left, 1)}h</b></span></div>
         <div class="progress"><div class="progress__ok" style="width:${Math.min(100, p / cap * 100)}%"></div></div></div>`; }).join("")}</div>`;
   }
@@ -1487,7 +1512,7 @@
   }
   // candidates, best first: hours left in the months that matter, then same city
   function candListHTML2(q, months, hrs, city) {
-    const T = state.ta, t = normTxt(q), cap = T.maxH || 90;
+    const T = state.ta, t = normTxt(q), cap = capFor(months[0] || "", city);
     if (!T.cands) return `<div class="hint" style="padding:12px">Đang tải danh sách part-timer…</div>`;
     const rows = T.cands.filter(c => !t || normTxt([c.name, c.phone, c.msnv].join(" ")).indexOf(t) >= 0 || (c.phone || "").indexOf(q.replace(/\D/g, "") || "~") >= 0)
       .map(c => { const left = months.map(mo => ({ mo, left: Math.max(0, cap - Number(((T.hours || {})[c.msnv] || {})[mo] || 0)) }));
@@ -1539,7 +1564,7 @@
     const draw = () => {
       const picked = slots.filter(s => on.has(s.key)), months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort();
       const body = openModal(`<h2 class="modal__title" id="modalTitle">Xếp ${esc(info.name)}</h2>
-        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (đêm, lễ nhân hệ số), tính mọi cửa hàng</div>
+        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (Hạ Long ${fmtN(Number(info.maxHoursHl) || 84, 1)} giờ) (giờ đêm, lễ tính nhiều hơn), tính mọi cửa hàng</div>
         ${hoursBarsHTML(info, picked, months)}
         ${result ? assignResultHTML(result) : ""}
         <h3 class="subhead">Ca sẽ xếp <span class="hint">(${picked.length}/${slots.length})</span></h3>
@@ -1570,7 +1595,7 @@
   function assignResultHTML(r) {
     const fails = []; (r.results || []).forEach(x => { if (x.error) fails.push(`${x.code}: ${x.error}`); Object.keys(x.fails || {}).forEach(d => fails.push(`${x.code} ${dm(d)}: ${x.fails[d]}`)); });
     return `${r.added ? `<div class="notice notice--ok" style="margin-top:10px"><span class="notice__icon">✓</span><div>Đã xếp <b>${r.added}</b> ca. Cửa hàng / người yêu cầu đã được báo.</div></div>` : ""}` +
-      (fails.length ? `<div class="notice notice--err" style="margin-top:8px"><span class="notice__icon">!</span><div>Không xếp được:<br>${fails.map(esc).join("<br>")}</div></div>` : "");
+      (fails.length ? `<div class="notice notice--err" style="margin-top:8px"><span class="notice__icon">!</span><div>Không xếp được:<br>${fails.map(esc).join("<br>")}</div></div>` : "") + incomeHTML(r);
   }
   // "Theo người": person first, then only the slots that fit
   function drawPersonMode(view) {
@@ -1671,7 +1696,7 @@
     let person = pickMsnv ? (T.cands || []).find(c => c.msnv === pickMsnv) || (people[pickMsnv] ? { msnv: pickMsnv, name: people[pickMsnv].name, notInDb: true } : null) : null;
     let q = "", model = null, res = lastResult || null, saving = false;
     // ---- monthly hours cap (Admin ▸ Cài đặt ▸ max_hours_month), counted over every ticket the person works on
-    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 90;
+    const cap = capFor((Object.keys(x.dates).sort().pop() || "").slice(0, 7), x.city);
     const hs = hoursSplit(x.start + "-" + x.end), hrs = Math.round((hs.day + hs.night) * 10) / 10;
     const mLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
     const usedOf = (msnv, mo) => Number(((T.hours || {})[msnv] || {})[mo] || 0);
@@ -1820,7 +1845,7 @@
       if (r.removed && r.removed.length) parts.push(`đã gỡ ${r.removed.length} ngày (${r.removed.map(dm).join(", ")})`);
       return `${parts.length ? `<div class="notice notice--ok" style="margin-top:12px"><span class="notice__icon">✓</span><div>${parts.join(" · ")} (PIC: ${esc(sess().name)}). Người yêu cầu đã được báo.</div></div>` : ""}` +
         (fails.length ? `<div class="notice notice--err" style="margin-top:8px"><span class="notice__icon">!</span><div>Không xếp được:<br>${fails.map(d => `${dm(d)}: ${esc(r.fails[d])}`).join("<br>")}</div></div>` : "") +
-        (r.nothing ? `<div class="notice notice--info" style="margin-top:12px"><span class="notice__icon">ℹ</span><div>${esc(r.message)}</div></div>` : "");
+        incomeHTML(r) + (r.nothing ? `<div class="notice notice--info" style="margin-top:12px"><span class="notice__icon">ℹ</span><div>${esc(r.message)}</div></div>` : "");
     }
     draw();
   }
@@ -2488,7 +2513,7 @@ const REGIONS = ["South", "North"];
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
-    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ nhân hệ số)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
+    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ tính nhiều hơn)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Email hỗ trợ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"
@@ -2521,7 +2546,7 @@ const REGIONS = ["South", "North"];
   }
 
   // ---------------------------------------------------------------- toolkit for assets/att.js (Phase 2)
-  window.PTR_UI = { recount: pollCounts, SAVEBAR, bindSave, leaveOK, api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
+  window.PTR_UI = { recount: pollCounts, SAVEBAR, bindSave, leaveOK, api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, addDaysIso, DOW,
     go: tab => { if (isRequester()) { state.tab = tab; renderMain(); } else { state.taTab = tab; renderHR(); } } };
 
   // ---------------------------------------------------------------- boot
