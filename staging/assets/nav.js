@@ -23,13 +23,13 @@
   const SCREEN = {
     inbox: ["To-do", "inbox"], approve: ["Duyệt", "approve"], shifts: ["Ca cần xếp", "shifts"], requests: ["Yêu cầu", "req"],
     backdate: ["Nhập bù", "new"], sp: ["Sale Project", "req"], att: ["Chấm công", "att"], people: ["Tổng giờ", "people"], payroll: ["Bảng lương", "payroll"],
-    attadmin: ["Cài đặt", "admin"], dash: ["Dashboard", "dash"], "new": ["Tạo yêu cầu", "new"], list: ["Đã gửi", "list"]
+    attadmin: ["Cài đặt", "admin"], dash: ["Dashboard", "dash"], headcount: ["Headcount", "people"], "new": ["Tạo yêu cầu", "new"], list: ["Đã gửi", "list"]
   };
   const GROUPS = [
     ["inbox", "Việc cần làm", "To-do", ["inbox"]],
     ["req", "Yêu cầu Part-time", "Yêu cầu", ["approve", "shifts", "requests", "new", "backdate", "sp"]],
     ["att", "Chấm công", "Chấm công", ["att", "people", "payroll", "attadmin"]],
-    ["dash", "Dashboard", "Dashboard", ["dash"]],
+    ["dash", "Dashboard", "Dashboard", ["dash", "headcount"]],
     ["admin", "Admin", "Admin", null]                                    // every "admin:<section>" screen
   ];
   const MAX_FLAT = 5;

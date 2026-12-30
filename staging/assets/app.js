@@ -55,7 +55,7 @@
   function logout(silent) {
     if (state.session) window.PTR_API.call({ action: "logout" });
     state.session = null; state.list = null; state.draft = null; state.ta = null; state.dash = null; state.taTab = null; state.backdate = null;
-    state.counts = null; window.PTR_NOTIF.clear(); state.hr = null; state.admin = null; clearInterval(state.pollTimer);
+    state.counts = null; window.PTR_NOTIF.clear(); state.hr = null; state.admin = null; window.PTR_HC.reset(); clearInterval(state.pollTimer);
     if (state.publicMeta) state.meta = state.publicMeta;
     try { window.PTR_STORE.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
     document.getElementById("storeChip").hidden = true; document.body.classList.remove("is-auth");
@@ -851,6 +851,7 @@
         <div class="req__code">${esc(r.code)}${r.event && r.brand !== "SP" ? " · Sale Project " + esc(r.event) : ""}${hr || isProject() ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
       ${hr ? ftChipHTML(r) : ""}
+      ${hr && r.hc ? window.PTR_HC.row(r.hc) : ""}
       ${hr ? useRowHTML(r) : ""}
       ${r.state === "rejected" ? `<div class="notice notice--err"><span class="notice__icon">✕</span><div>${esc(r.decidedBy || "HRBP")} từ chối: ${esc(r.decisionNote || "")}</div></div>` : ""}
       ${r.state === "cancelled" && r.cancelReason ? `<div class="hint">Lý do hủy: ${esc(r.cancelReason)}</div>` : ""}
@@ -947,6 +948,7 @@
         ${r.backdate ? `<p class="hint">Nhập bù bởi HRBP · email: ${esc(r.backdateRef || "")}</p>` : ""}
         ${r.ft ? `<h3 class="subhead" style="margin-top:0">Full-time đang tuyển tại ${r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng"} · <span class="${r.ft.late ? "urgtxt" : ""}">${r.ft.n}</span></h3>
           <div id="ftBox" style="margin-bottom:14px">${r.ft.n || ft ? ftListHTML(ft || (r.ft.n ? null : { ok: true, rows: [], atSubmit: r.ftAt })) : ftListHTML({ ok: true, rows: [], atSubmit: r.ftAt })}</div>` : ""}
+        ${r.hc ? `<h3 class="subhead" style="margin-top:0">Headcount full-time của cửa hàng</h3><div id="hcBox" style="margin-bottom:14px">${window.PTR_HC.row(r.hc, true)}</div>` : ""}
         ${useTableHTML(r)}
         ${keys.some(k => k < L.today) ? `<button class="chip" type="button" id="pastT" aria-pressed="${showPast}" style="margin-bottom:10px">${showPast ? "Ẩn ngày đã qua" : "Hiện cả ngày đã qua"}</button>` : ""}
         ${ks.length ? `<table class="daytable"><tbody>${ks.map(k => {
@@ -1078,7 +1080,7 @@
   function hrTabs() {
     const t = [["inbox", "Việc cần làm"]];
     if (hasRole("cb_lead", "cb")) {                                   // Phase 2: C&B only works on timesheets + payroll
-      t.push(["att", "Chấm công"], ["people", "Tổng hợp giờ"], ["payroll", "Bảng lương"]);
+      t.push(["att", "Chấm công"], ["people", "Tổng hợp giờ"], ["payroll", "Bảng lương"], ["headcount", "Headcount"]);
       if (hasRole("cb_lead")) t.push(["attadmin", "Cài đặt lương"]);
       return t;
     }
@@ -1095,6 +1097,7 @@
     if (hasRole("admin", "manager", "hrbp")) t.push(["payroll", "Bảng lương"]);
     if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["attadmin", "Cài đặt lương"]);
     t.push(["dash", "Dashboard"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["headcount", "Headcount cửa hàng"]);
     if (hasRole("admin")) ADMIN_SECS.forEach(s => t.push(["admin:" + s[0], s[1]]));
     return t;
   }
@@ -1133,6 +1136,7 @@
     const view = document.getElementById("view"), k = state.taTab;
     drawSelBar();
     if (k === "dash") renderDashPage(view);
+    else if (k === "headcount") window.PTR_HC.page(view);
     else if (k === "inbox") renderInbox(view);
     else if (k === "notif") window.PTR_NOTIF.page(view);
     else if (k === "approve") renderHRRequests(view, "pending");
@@ -1790,14 +1794,15 @@
   const monthStart = iso => iso.slice(0, 8) + "01";
   const monthEnd = iso => { const d = toDate(monthStart(iso)); d.setMonth(d.getMonth() + 1); d.setDate(0); return isoOf(d); };
   const weekStart = iso => { const d = toDate(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoOf(d); };
-  const PRESETS = [["month", "Tháng này"], ["prev", "Tháng trước"], ["next30", "30 ngày tới"], ["last30", "30 ngày qua"], ["all", "Toàn bộ"], ["custom", "Tùy chọn"]];
+  const PRESETS = [["month", "Tháng này"], ["prev", "Tháng trước"], ["last30", "30 ngày qua"], ["next30", "30 ngày tới"], ["pm15", "±15 ngày"], ["all", "Toàn bộ"], ["custom", "Tùy chọn"]];
   function presetRange(p, today, data) {
     if (p === "month") return [monthStart(today), monthEnd(today)];
     if (p === "prev") { const d = toDate(monthStart(today)); d.setDate(0); const e = isoOf(d); return [monthStart(e), e]; }
     if (p === "next30") return [today, addD(today, 29)];
     if (p === "last30") return [addD(today, -29), today];
+    if (p === "pm15") return [addD(today, -15), addD(today, 15)];
     if (p === "all" && data && data.rows.length) return [data.rows[0][0], data.rows[data.rows.length - 1][0]];
-    return null;
+    return [today, today];
   }
   function brandLabel(code) {
     if (code === (state.meta.auditBrand || "AUD")) return "Audit";
@@ -1820,7 +1825,7 @@
 
   function aggregate(D) {
     const d = D.data, [from, to] = D.range;
-    const tot = { slots: 0, f: 0, o: 0, x: 0, u: 0, dS: 0, nS: 0, dH: 0, nH: 0, codes: new Set() };
+    const tot = { slots: 0, f: 0, o: 0, e: 0, x: 0, u: 0, dS: 0, nS: 0, dH: 0, nH: 0, codes: new Set() };
     const byB = new Map(), byS = new Map(), byT = new Map();
     const bucket = iso => D.group === "month" ? iso.slice(0, 7) : D.group === "week" ? weekStart(iso) : iso;
     d.rows.forEach(r => {
@@ -1829,18 +1834,18 @@
       if (D.brand && brand !== D.brand) return;
       if (D.city && city !== D.city) return;
       if (D.type && (d.types || [])[r[9]] !== D.type) return;
-      const f = r[6], o = r[7], x = r[8], slots = f + o, hs = hoursSplit(d.shifts[r[4]]), night = hs.night > 0, urg = r[10] ? slots : 0;
+      const f = r[6], o = r[7], e = r[0] < d.today ? o : 0, x = r[8], slots = f + o, hs = hoursSplit(d.shifts[r[4]]), night = hs.night > 0, urg = r[10] ? slots : 0;
       const add = (o2) => {
-        o2.slots += slots; o2.f += f; o2.o += o; o2.x += x; o2.u += urg;
+        o2.slots += slots; o2.f += f; o2.o += o; o2.e += e; o2.x += x; o2.u += urg;
         if (night) o2.nS += slots; else o2.dS += slots;
         o2.dH += slots * hs.day; o2.nH += slots * hs.night;
       };
       add(tot); if (slots) tot.codes.add(r[5]);
-      const nb = () => ({ slots: 0, f: 0, o: 0, x: 0, u: 0, dS: 0, nS: 0, dH: 0, nH: 0 });
+      const nb = () => ({ slots: 0, f: 0, o: 0, e: 0, x: 0, u: 0, dS: 0, nS: 0, dH: 0, nH: 0 });
       if (!byB.has(brand)) byB.set(brand, nb()); add(byB.get(brand));
       const sk = d.stores[r[3]];
       if (!byS.has(sk)) byS.set(sk, Object.assign(nb(), { brand, city })); add(byS.get(sk));
-      const t = bucket(r[0]); if (!byT.has(t)) byT.set(t, { f: 0, o: 0 }); const bt = byT.get(t); bt.f += f; bt.o += o;
+      const t = bucket(r[0]); if (!byT.has(t)) byT.set(t, { f: 0, o: 0, e: 0 }); const bt = byT.get(t); bt.f += f; bt.o += o; bt.e += e;
     });
     return { tot, byB, byS, byT };
   }
@@ -1851,18 +1856,18 @@
     const d = D.data, today = d.today;
     if (D.preset !== "custom") { const r = presetRange(D.preset, today, d); D.from = r[0]; D.to = r[1]; }
     D.range = [D.from, D.to];
-    const A = aggregate(D), T = A.tot, rate = pct(T.f, T.f + T.o);
+    const A = aggregate(D), T = A.tot, live = o => o.slots - o.e;            // e = expired: open shifts whose day has passed
     const ftC = d.ftCodes || {}, ftHit = [...T.codes].filter(i => ftC[d.codes[i]] > 0).length;   // T.codes holds indexes into d.codes
     const brands = [...new Set(d.brands)].sort((a, b) => brandLabel(a).localeCompare(brandLabel(b)));
     const cities = [...new Set(d.cities)].filter(Boolean).sort((a, b) => a.localeCompare(b, "vi"));
-    const sortRows = (m, key) => [...m.entries()].sort((a, b) => key === "name" ? a[0].localeCompare(b[0]) : key === "rate" ? pct(b[1].f, b[1].slots) - pct(a[1].f, a[1].slots) : key === "u" ? pct(b[1].u, b[1].slots) - pct(a[1].u, a[1].slots) : b[1][key] - a[1][key]);
+    const sortRows = (m, key) => [...m.entries()].sort((a, b) => key === "name" ? a[0].localeCompare(b[0]) : key === "rate" ? pct(b[1].f, b[1].slots) - pct(a[1].f, a[1].slots) : key === "arate" ? pct(b[1].f, live(b[1])) - pct(a[1].f, live(a[1])) : key === "u" ? pct(b[1].u, b[1].slots) - pct(a[1].u, a[1].slots) : b[1][key] - a[1][key]);
     const tableHead = (kind, first) => {
       const cur = kind === "b" ? D.sortB : D.sortS;
       const th = (k, label, cls) => `<th class="${cls || ""}"><button type="button" data-sort${kind}="${k}" class="${cur === k ? "is-sorted" : ""}">${label}</button></th>`;
-      return `<thead><tr>${th("name", first, "l")}${kind === "s" ? `<th class="l">Brand · TP</th>` : ""}${th("dS", "Ca ngày")}${th("dH", "Giờ ngày")}${th("nS", "Ca đêm")}${th("nH", "Giờ đêm")}${th("slots", "Tổng lượt")}${th("f", "Đã xếp")}${th("rate", "Tỉ lệ xếp")}${th("u", "% gấp")}</tr></thead>`;
+      return `<thead><tr>${th("name", first, "l")}${kind === "s" ? `<th class="l">Brand · TP</th>` : ""}${th("dS", "Ca ngày")}${th("dH", "Giờ ngày")}${th("nS", "Ca đêm")}${th("nH", "Giờ đêm")}${th("slots", "Tổng lượt")}${th("f", "Đã xếp")}${th("e", "Quá hạn")}${th("rate", "Tỉ lệ tổng thể")}${th("arate", "Tỉ lệ còn hiệu lực")}${th("u", "% gấp")}</tr></thead>`;
     };
-    const cells = o => `<td>${fmtN(o.dS)}</td><td>${fmtN(o.dH, 1)}</td><td>${fmtN(o.nS)}</td><td>${fmtN(o.nH, 1)}</td><td><b>${fmtN(o.slots)}</b></td><td>${fmtN(o.f)}</td>
-      <td><span class="ratecell"><span class="ratebar"><i style="width:${pct(o.f, o.slots)}%"></i></span>${o.slots ? fmtN(pct(o.f, o.slots), 1) + "%" : "–"}</span></td>
+    const cells = o => `<td>${fmtN(o.dS)}</td><td>${fmtN(o.dH, 1)}</td><td>${fmtN(o.nS)}</td><td>${fmtN(o.nH, 1)}</td><td><b>${fmtN(o.slots)}</b></td><td>${fmtN(o.f)}</td><td class="hint">${o.e ? fmtN(o.e) : "–"}</td>
+      ${[o.slots, live(o)].map(n => `<td><span class="ratecell"><span class="ratebar"><i style="width:${pct(o.f, n)}%"></i></span>${n ? fmtN(pct(o.f, n), 1) + "%" : "–"}</span></td>`).join("")}
       <td>${o.slots && o.u ? `<span class="urgtxt">${fmtN(pct(o.u, o.slots), 1)}%</span>` : "–"}</td>`;
     const bRows = sortRows(A.byB, D.sortB);
     const q = normTxt(D.storeQ);
@@ -1875,9 +1880,9 @@
     const top = Math.ceil(maxV / tick) * tick;
     const lab = k => D.group === "month" ? "T" + Number(k.slice(5, 7)) + "/" + k.slice(2, 4) : D.group === "week" ? dm(k) : dm(k);
     const bars = buckets.map(([k, v]) => {
-      const tot = v.f + v.o, hf = v.f / top * 100, ho = v.o / top * 100;
-      const tip = `${D.group === "week" ? "Tuần từ " : ""}${D.group === "month" ? lab(k) : (D.group === "day" ? DOW[toDate(k).getDay()] + " " : "") + dm(k)} · ${fmtN(tot)} lượt · đã xếp ${fmtN(v.f)} · còn trống ${fmtN(v.o)} · ${fmtN(pct(v.f, tot), 1)}%`;
-      return `<div class="bar" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}"><div class="bar__stack">${v.o ? `<i class="bar__o" style="height:${ho}%"></i>` : ""}${v.f ? `<i class="bar__f" style="height:${hf}%"></i>` : ""}</div><span class="bar__x">${lab(k)}</span></div>`;
+      const tot = v.f + v.o, a = v.o - v.e, h = n => n / top * 100;
+      const tip = `${D.group === "week" ? "Tuần từ " : ""}${D.group === "month" ? lab(k) : (D.group === "day" ? DOW[toDate(k).getDay()] + " " : "") + dm(k)} · ${fmtN(tot)} lượt · đã xếp ${fmtN(v.f)} ${a ? ` · còn trống ${fmtN(a)}` : ""}${v.e ? ` · quá hạn ${fmtN(v.e)}` : ""} · ${fmtN(pct(v.f, tot), 1)}%`;
+      return `<div class="bar" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}"><div class="bar__stack">${v.e ? `<i class="bar__e" style="height:${h(v.e)}%"></i>` : ""}${a ? `<i class="bar__o" style="height:${h(a)}%"></i>` : ""}${v.f ? `<i class="bar__f" style="height:${h(v.f)}%"></i>` : ""}</div><span class="bar__x">${lab(k)}</span></div>`;
     }).join("");
     el.innerHTML = `
       <div class="listhead">
@@ -1887,8 +1892,8 @@
       ${window.PTR_ATT ? `<div id="dAtt"></div>` : ""}
       <div class="dfilters">
         <select class="select" id="dPreset" aria-label="Thời gian">${PRESETS.map(p => `<option value="${p[0]}" ${p[0] === D.preset ? "selected" : ""}>${p[1]}</option>`).join("")}</select>
-        <input class="input" type="date" id="dFrom" value="${D.from}" aria-label="Từ ngày" ${D.preset === "custom" ? "" : "disabled"}>
-        <input class="input" type="date" id="dTo" value="${D.to}" aria-label="Đến ngày" ${D.preset === "custom" ? "" : "disabled"}>
+        <input class="input" type="date" id="dFrom" value="${D.from}" aria-label="Từ ngày">
+        <input class="input" type="date" id="dTo" value="${D.to}" aria-label="Đến ngày">
         <select class="select" id="dBrand" aria-label="Brand"><option value="">Tất cả brand</option>${brands.map(b => `<option value="${esc(b)}" ${b === D.brand ? "selected" : ""}>${esc(brandLabel(b))}</option>`).join("")}</select>
         <select class="select" id="dCity" aria-label="Tỉnh / thành"><option value="">Tất cả tỉnh / thành</option>${cities.map(c => `<option ${c === D.city ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select class="select" id="dType" aria-label="Loại yêu cầu"><option value="">Mọi loại yêu cầu</option>${(d.types || []).map(t => `<option value="${t}" ${t === D.type ? "selected" : ""}>${esc(TYPE_LABEL[t] || t)}</option>`).join("")}</select>
@@ -1896,8 +1901,9 @@
       <div class="kpis${d.ftCodes ? " kpis--6" : ""}">
         <div class="kpi"><div class="kpi__label">Lượt yêu cầu</div><div class="kpi__value">${fmtN(T.slots)}</div><div class="kpi__sub">${fmtN(T.codes.size)} ca yêu cầu (cửa hàng × giờ ca)</div></div>
         <div class="kpi"><div class="kpi__label">Giờ yêu cầu</div><div class="kpi__value">${fmtN(T.dH + T.nH, 0)}</div><div class="kpi__sub">Ngày ${fmtN(T.dH, 0)} h · Đêm ${fmtN(T.nH, 0)} h</div></div>
-        <div class="kpi kpi--main"><div class="kpi__label">Tỉ lệ đã xếp người</div><div class="kpi__value">${T.slots ? fmtN(rate, 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.f)} / ${fmtN(T.slots)} lượt</div></div>
-        <div class="kpi"><div class="kpi__label">Còn trống</div><div class="kpi__value">${fmtN(T.o)}</div><div class="kpi__sub">${fmtN(T.x)} lượt đã hủy (không tính)</div></div>
+        <div class="kpi kpi--main" id="kOverall"><div class="kpi__label">Tỉ lệ xếp tổng thể</div><div class="kpi__value">${T.slots ? fmtN(pct(T.f, T.slots), 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.f)} / ${fmtN(T.slots)} lượt, gồm cả quá hạn</div></div>
+        <div class="kpi kpi--main" id="kActive"><div class="kpi__label">Tỉ lệ xếp còn hiệu lực</div><div class="kpi__value">${live(T) ? fmtN(pct(T.f, live(T)), 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.f)} / ${fmtN(live(T))} lượt, không tính quá hạn</div></div>
+        <div class="kpi"><div class="kpi__label">Còn trống</div><div class="kpi__value">${fmtN(T.o - T.e)}</div><div class="kpi__sub">${fmtN(T.e)} lượt quá hạn · ${fmtN(T.x)} đã hủy (không tính)</div></div>
         <div class="kpi kpi--urgent"><div class="kpi__label">Yêu cầu gấp</div><div class="kpi__value">${T.slots ? fmtN(pct(T.u, T.slots), 1) + "%" : "–"}</div><div class="kpi__sub">${fmtN(T.u)} lượt đặt trước ≤ ${state.meta.urgentDays || 2} ngày</div></div>
         ${d.ftCodes ? `<div class="kpi kpi--ft"><div class="kpi__label">PT ở cửa hàng còn tuyển FT</div><div class="kpi__value">${T.codes.size ? fmtN(pct(ftHit, T.codes.size), 1) + "%" : "–"}</div>
           <div class="kpi__sub">${fmtN(ftHit)} / ${fmtN(T.codes.size)} ca yêu cầu · FT đang tuyển: <b>${fmtN(d.ftTotal)}</b>${d.ftLate ? ` (<span class="urgtxt">${fmtN(d.ftLate)} trễ</span>)` : ""} tại ${fmtN(d.ftStores)} cửa hàng</div></div>` : ""}
@@ -1905,7 +1911,7 @@
       <section class="card dcard">
         <div class="dcard__head"><h2 class="section__title">Lượt yêu cầu theo thời gian</h2>
           <div class="seg">${[["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]].map(g => `<button type="button" class="chip" data-group="${g[0]}" aria-pressed="${D.group === g[0]}">${g[1]}</button>`).join("")}</div></div>
-        <div class="legend" style="margin:0 0 8px"><span><i style="background:var(--viz-f)"></i>Đã xếp</span><span><i style="background:var(--viz-o)"></i>Còn trống</span></div>
+        <div class="legend" style="margin:0 0 8px"><span><i style="background:var(--viz-f)"></i>Đã xếp</span><span><i style="background:var(--viz-o)"></i>Còn trống</span><span><i style="background:var(--viz-e)"></i>Quá hạn, chưa xếp</span></div>
         ${buckets.length ? `<div class="chart"><div class="chart__y"><span>${fmtN(top)}</span><span>${fmtN(top / 2)}</span><span>0</span></div>
           <div class="chart__plot"><div class="chart__grid"><i></i><i></i><i></i></div><div class="chart__bars${buckets.length > 31 ? " is-dense" : ""}" style="--n:${buckets.length}">${bars}</div></div></div>
           <div class="ctip" id="ctip" hidden></div>` : `<p class="hint">Không có dữ liệu trong khoảng đã chọn.</p>`}
@@ -1921,7 +1927,7 @@
         <div class="tscroll"><table class="dtable">${tableHead("s", "Cửa hàng")}<tbody>${sRows.map(([k, o]) => `<tr><td class="l"><b>${esc(k)}</b></td><td class="l hint">${esc(o.brand)} · ${esc(o.city)}</td>${cells(o)}</tr>`).join("")}</tbody></table></div>
         ${sCount > 25 ? `<button type="button" class="linkbtn" id="dAll" style="margin-top:10px">${D.allStores ? "Thu gọn" : `Hiện tất cả ${sCount} cửa hàng`}</button>` : ""}
       </section>
-      <p class="hint dnote">Cách tính: <b>Lượt</b> = 1 người × 1 ngày × 1 ca, không tính slot đã hủy. <b>Tỉ lệ xếp</b> = Đã xếp ÷ (Đã xếp + Còn trống).
+      <p class="hint dnote">Cách tính: <b>Lượt</b> = 1 người × 1 ngày × 1 ca, không tính slot đã hủy. <b>Quá hạn</b> = lượt chưa xếp được người và ngày làm đã qua. <b>Tỉ lệ tổng thể</b> = Đã xếp ÷ (Đã xếp + Còn trống + Quá hạn). <b>Tỉ lệ còn hiệu lực</b> = Đã xếp ÷ (Đã xếp + Còn trống).
         Giờ ngày 06:00–22:00, giờ đêm 22:00–06:00 (ca 18:00–24:00 = 4 h ngày + 2 h đêm). <b>Ca đêm</b> = ca có ít nhất 1 giờ đêm. Ca không giờ cố định (00:00–00:00) tính 0 giờ.
         <b>% gấp</b> = lượt có ngày làm trong vòng ${state.meta.urgentDays || 2} ngày kể từ lúc gửi. Audit pool hiển thị “AUDIT POOL &lt;tỉnh&gt;”.
         <b>PT ở cửa hàng còn tuyển FT</b> = số ca yêu cầu trong bộ lọc mà cửa hàng (hoặc pool) hiện còn vị trí full-time trạng thái Processing ÷ tổng ca yêu cầu; số FT là tổng hiện tại, không theo bộ lọc${d.ftSynced ? ` (đồng bộ ${esc(d.ftSynced)})` : ""}.
@@ -1930,8 +1936,8 @@
     if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"));
     el.querySelector("#dReload").addEventListener("click", () => { D.data = null; if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"), true); loadDash(container); });
     el.querySelector("#dPreset").addEventListener("change", e => { D.preset = e.target.value; re(); });
-    el.querySelector("#dFrom").addEventListener("change", e => { D.from = e.target.value; if (D.to && D.from > D.to) D.to = D.from; re(); });
-    el.querySelector("#dTo").addEventListener("change", e => { D.to = e.target.value; re(); });
+    el.querySelector("#dFrom").addEventListener("change", e => { if (!e.target.value) return re(); D.from = e.target.value; D.preset = "custom"; if (D.to < D.from) D.to = D.from; re(); });
+    el.querySelector("#dTo").addEventListener("change", e => { if (!e.target.value) return re(); D.to = e.target.value; D.preset = "custom"; if (D.from > D.to) D.from = D.to; re(); });
     el.querySelector("#dBrand").addEventListener("change", e => { D.brand = e.target.value; re(); });
     el.querySelector("#dCity").addEventListener("change", e => { D.city = e.target.value; re(); });
     el.querySelector("#dType").addEventListener("change", e => { D.type = e.target.value; re(); });
