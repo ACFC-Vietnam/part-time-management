@@ -23,6 +23,8 @@
   --font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   --bar-h: 76px;
+  --nav-h: 0px;   /* bottom menu (phones) */
+  --inst-h: 0px;  /* "add to Home Screen" bar above it */
   --back: #D9480F;
   --back-50: #FFF0E6;
 }
@@ -59,7 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .demo-banner { background: var(--warn-50); color: var(--warn); font-size: 13px; text-align: center; padding: 6px 12px; border-bottom: 1px solid #F3DFB8; }
 
 /* ---------- layout ---------- */
-.app { max-width: 1080px; margin: 0 auto; padding: 16px 16px calc(var(--bar-h) + 32px); }
+.app { max-width: 1080px; margin: 0 auto; padding: 16px 16px calc(var(--bar-h) + 32px + var(--nav-h) + var(--inst-h)); }
 .boot { display: grid; place-items: center; min-height: 50vh; }
 .page-title { font-size: 22px; line-height: 1.25; font-weight: 700; margin: 6px 0 4px; letter-spacing: -.01em; }
 .page-sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
@@ -257,7 +259,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .modal__title { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
 .modal__actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
 .modal--wide .modal__card { max-width: 720px; }
-.toast { position: fixed; left: 50%; bottom: calc(var(--bar-h) + 18px); transform: translateX(-50%); z-index: 60; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.toast { position: fixed; left: 50%; bottom: calc(var(--bar-h) + 18px + var(--nav-h) + var(--inst-h)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 .toast.is-err { background: var(--err); }
 
 /* ---------- group chooser ---------- */
@@ -736,9 +738,53 @@ body.is-wide .sumbar__in { max-width: 1680px; }
 .atbar__hint { display: block; }
 .atbar__hint strong { color: var(--ink); font-weight: 600; }
 .atcheck__grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-body:has(#atbar) .app { padding-bottom: 190px; }
+body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h)); }
 @media (max-width: 720px) {
   .atlines tr.is-picked { background: #FFF6F5; }
   .atlines tr.is-picked td { background: transparent; box-shadow: none !important; }
   .atreason { max-width: none; }
 }
+
+/* ---- menu (assets/nav.js): top bar on wide screens, bottom bar on phones and tablets ---- */
+.topnav { display: none; }
+.nav__item { font: inherit; border: 0; background: none; cursor: pointer; color: var(--ink-2); font-weight: 600; white-space: nowrap; border-radius: 10px; position: relative; }
+.nav__item:focus-visible, .tab:focus-visible { outline: 3px solid var(--wine-100); outline-offset: 1px; }
+.nav__item[aria-current="page"] { color: var(--wine); }
+.nav__n { background: var(--ink-2); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; }
+.nav__n--hot { background: var(--wine); }
+#subnav .tabs { margin-bottom: 14px; }
+#subnav .tab { min-height: 40px; }
+@media (min-width: 1100px) {
+  .botnav { display: none; }
+  body.has-nav:not(.is-wide) .topbar__in { max-width: 1240px; }
+  body.has-nav .brand__app, body.has-nav .brand__divider { display: none; }
+  .topnav { display: flex; align-items: center; gap: 2px; flex: none; }
+  .topnav .nav__item { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .topnav svg { width: 19px; height: 19px; flex: none; }
+  .topnav .nav__item:hover { background: #F3EDEA; }
+  .topnav .nav__item[aria-current="page"] { background: var(--wine-50); }
+  .instbar { display: none; }
+}
+@media (max-width: 1099px) {
+  body.has-nav { --nav-h: calc(62px + env(safe-area-inset-bottom)); }
+  body.has-nav.has-inst { --inst-h: 62px; }
+  .botnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 32; height: var(--nav-h); padding: 5px 6px calc(5px + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-content: center;
+    background: #fff; border-top: 1px solid var(--line); }
+  .botnav .nav__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; font-size: 11.5px; line-height: 1.3; }
+  .botnav svg { width: 22px; height: 22px; }
+  .botnav .nav__n { position: absolute; top: 1px; left: calc(50% + 6px); }
+  .instbar { position: fixed; left: 0; right: 0; bottom: var(--nav-h); z-index: 31; height: var(--inst-h); padding: 0 6px 0 16px; display: flex; align-items: center; gap: 10px; background: #fff; border-top: 1px solid var(--line); }
+  .instbar__txt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }
+  .instbar__txt b, .instbar__txt span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .instbar__txt span { color: var(--muted); font-size: 12.5px; }
+  .instbar .btn { min-height: 44px; }
+  .instbar__x { font: inherit; font-size: 22px; line-height: 1; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  body.has-nav .sumbar, body.has-nav .selbar { bottom: calc(var(--nav-h) + var(--inst-h)); padding-bottom: 10px; }
+  /* keyboard open: only the form stays */
+  body.is-typing.has-nav .sumbar, body.is-typing.has-nav .selbar { bottom: 0; }   /* page height stays the same, or the next tap would miss */
+  body.is-typing .botnav, body.is-typing .instbar { display: none; }
+}
+@media (min-width: 640px) and (max-width: 1099px) { .botnav { grid-auto-columns: minmax(0, 130px); } }
+.inststeps { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 10px; }
+@media print { .botnav, .instbar { display: none !important; } }
+@media (max-width: 720px) { .atlh { flex-wrap: wrap; } .atlh > :first-child { flex: 1 1 100%; } }

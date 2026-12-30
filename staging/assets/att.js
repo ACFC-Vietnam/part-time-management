@@ -670,7 +670,7 @@
       <div class="listhead atlh"><div><h1 class="page-title">Bảng lương part-time</h1>
         <p class="page-sub" style="margin:0">Tải file Excel cho C&B theo kỳ lương: chỉ gồm bảng công <b>đã chốt</b>. CCCD và thông tin ngân hàng lấy từ danh sách nhân viên trên Google, không lưu trên website.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="prRe">↻ Làm mới</button></div>
-      ${!C ? `<div class="skeleton"></div>` : `${!C.exportUrl ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Chưa cấu hình Apps Script xuất Excel. Admin đặt ở <b>Lương & chấm công ▸ Cài đặt</b>.</div>` : ""}
+      ${!C ? `<div class="skeleton"></div>` : `${!C.exportUrl ? `<div class="notice atn notice--warn" style="margin-bottom:14px">Chưa cấu hình Apps Script xuất Excel. Admin đặt ở <b>Cài đặt lương ▸ Cài đặt</b>.</div>` : ""}
       <div class="atperiods">${C.cycles.map(c => { const b = c.batches || {}, tot = Object.values(b).reduce((a, x) => a + x, 0);
         return `<div class="card atperiod"><div class="atperiod__head"><div><div class="atperiod__title">${esc(c.code)} <span class="tag">${esc(KIND[c.kind] || c.kind)}</span></div>
           <div class="hint">Tháng ${Number(c.month.slice(5))}/${c.month.slice(0, 4)}${c.half ? (c.half === 1 ? " · kỳ 01–15" : " · kỳ 16–cuối") : ""}${c.kind === "early" ? ` · ${c.people} người` : ""} · gửi C&B ${esc(dmyFull(c.cbDeadline))} · trả lương <b>${esc(dmyFull(c.payDate))}</b></div></div>
@@ -715,7 +715,7 @@
     const D = A.admin;
     const SECS = [["settings", "Cài đặt"], ["rates", "Đơn giá"], ["mult", "Hệ số & ngày lễ"], ["cycles", "Lịch kỳ lương"], ["machines", "Máy chấm công"], ["malls", "Mall"]];
     view.innerHTML = `
-      <div class="listhead atlh"><div><h1 class="page-title">Lương & chấm công</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
+      <div class="listhead atlh"><div><h1 class="page-title">Cài đặt lương</h1><p class="page-sub" style="margin:0">Các mục bạn không có quyền sửa chỉ hiển thị để xem.</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adRe">↻ Làm mới</button></div>
       <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${SECS.map(([k, l]) => `<button class="chip" type="button" data-sec="${k}" aria-pressed="${A.adminSec === k}">${l}</button>`).join("")}</div>
       <div id="adBody">${D ? "" : '<div class="skeleton"></div>'}</div>`;
