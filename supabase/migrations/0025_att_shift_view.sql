@@ -31,4 +31,5 @@ begin
              group by b.id, b.label, b.status, to_char(l.std_start, 'HH24:MI'), to_char(l.std_end, 'HH24:MI')) x), '[]'));
 end $$;
 
+revoke all on function public.pt_att_shifts(text, int) from public, anon;
 grant execute on function public.pt_att_shifts(text, int) to authenticated;

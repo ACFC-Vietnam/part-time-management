@@ -1989,7 +1989,7 @@
     el.innerHTML = `
       <div id="rsBox" hidden></div>
       <div class="toolbar">
-        <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
+        <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "cb_lead", "cb", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
         <button class="btn btn--primary btn--sm" type="button" id="uNew">+ Thêm tài khoản</button>
         <button class="btn btn--ghost btn--sm" type="button" id="uBulk">Nhập nhiều tài khoản</button>
         <button class="btn btn--ghost btn--sm" type="button" id="uStores">Tạo tài khoản + PIN cho cửa hàng chưa có</button>
@@ -2008,7 +2008,7 @@
         <h2 class="modal__title" id="modalTitle">${isNew ? "Thêm tài khoản" : "Sửa " + esc(p.username)}</h2>
         ${isNew ? `<label class="field"><span class="field__label" id="fULabel">Email công ty</span><input class="input" id="fU" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn"></label>` : ""}
         <label class="field"><span class="field__label">Tên hiển thị</span><input class="input" id="fN" value="${esc(p.name || "")}"></label>
-        <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "cb_lead", "cb", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
         <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"], ["project", "Sale Project · Project Team"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
           <label class="field" id="fSw"><span class="field__label">Cửa hàng</span><select class="select" id="fS"><option value="">—</option>${state.meta.stores.map(s => `<option ${p.store === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select></label>
           <label class="field" id="fDw"><span class="field__label">Nhóm Marketing <span class="en">· quyết định brand được yêu cầu</span></span><select class="select" id="fD">${mktOpts(p.dept)}</select></label></div>
@@ -2103,6 +2103,7 @@
   // ---- Bulk import of personal accounts (paste from Google Sheets: tab-separated)
   // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; OFFICE, STORE; AUDIT, MKT, SPJ)
   const ROLE_ALIASES = { "admin": "admin", "manager": "manager", "quản lý": "manager", "hrbp": "hrbp", "ta lead": "ta_lead", "ta_lead": "ta_lead", "talead": "ta_lead", "lead": "ta_lead",
+    "c&b lead": "cb_lead", "cb lead": "cb_lead", "cb_lead": "cb_lead", "c&b": "cb", "cb": "cb",
     "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit",
     "project": "project", "project team": "project", "sale project": "project", "sp": "project" };
   const TYPE_TOKENS = { AUDIT: "audit", MKT: "marketing", MARKETING: "marketing", SPJ: "sale_project", "SALE PROJECT": "sale_project", SALEPROJECT: "sale_project" };
@@ -2120,7 +2121,7 @@
       if (!m) r.errors.push("email không hợp lệ"); else if (domains.indexOf(m[1]) < 0) r.errors.push("không phải email công ty");
       if (!r.name) r.errors.push("thiếu họ tên");
       const role = ROLE_ALIASES[normTxt(r.roleRaw)] || ROLE_ALIASES[r.roleRaw.toLowerCase()];
-      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, Audit, Project Team)");
+      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, C&B, C&B Lead, Audit, Project Team)");
       r.role = role === "audit" || role === "project" ? "requester" : role; r.kind = role === "audit" || role === "project" ? role : null;
       const rg = normTxt(r.regionRaw);
       r.region = /^(north|bac|mien bac|mb)$/.test(rg) ? "North" : /^(south|nam|mien nam|mn)$/.test(rg) ? "South" : "";
