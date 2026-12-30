@@ -93,7 +93,7 @@
     if (menu) menu.hidden = !can();
     const show = can() && !closed && !!last;
     if (show && !el.innerHTML) {
-      el.innerHTML = `<div class="instbar__txt"><b>Thêm vào màn hình chính</b><span>Mở nhanh như một ứng dụng.</span></div>
+      el.innerHTML = `<div class="instbar__txt"><b>Thêm vào màn hình chính</b><span>Mở như một ứng dụng.</span></div>
         <button type="button" class="btn btn--primary btn--sm" id="instGo">${ios ? "Cách cài" : "Cài đặt"}</button><button type="button" class="instbar__x" id="instX" aria-label="Đóng">×</button>`;
       el.querySelector("#instGo").addEventListener("click", start);
       el.querySelector("#instX").addEventListener("click", () => { closed = true; try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch (e) { /* ignore */ } install(); });
@@ -103,7 +103,7 @@
   async function start() {
     if (promptEvt) { const p = promptEvt; promptEvt = null; p.prompt(); try { await p.userChoice; } catch (e) { /* closed */ } install(); return; }
     window.PTR_NAV.help(`<h2 class="modal__title" id="modalTitle">Thêm vào màn hình chính</h2>
-      <ol class="inststeps"><li>Mở trang này bằng <b>Safari</b> (không mở trong Zalo).</li><li>Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên).</li><li>Chọn <b>Thêm vào MH chính</b>, rồi bấm <b>Thêm</b>.</li></ol>
+      <ol class="inststeps"><li>Mở trang này bằng <b>trình duyệt khác</b> (không mở trong Zalo).</li><li>Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên).</li><li>Chọn <b>Thêm vào MH chính</b>, rồi bấm <b>Thêm</b>.</li></ol>
       <p class="hint">Lần đầu mở từ màn hình chính, bạn cần đăng nhập lại một lần.</p>
       <div class="modal__actions"><button class="btn btn--primary" type="button" data-close>Đã hiểu</button></div>`);
   }
