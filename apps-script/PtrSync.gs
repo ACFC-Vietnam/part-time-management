@@ -26,7 +26,7 @@ const PTR = {
     statuses: ["Processing"],                                   // which Hiring's Status values count as "đang tuyển"
     required: { status: "Hiring's Status", store: "Store Name", position: "Position Title" },
     optional: { reqId: "Req ID", brand: "Brand", region: "Region", level: "Job Level", type: "Type of Hiring", reqDate: "Req Date",
-      open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to", onboard: "Onboarding Date" } },
+      open: "Open Date", close: "Std Close Date", sla: "SLA Status", pic: "PIC", first: "First Assign to", reassign: "Reassign to", onboard: "Onboarding Date", cancelAt: "Cancel time", holdAt: "Onhold date" } },
   RRT_FROM: "2026-12-01",                                       // first shift date taken from the RRT
   RRT_UNTIL: "2027-01-01",                                      // last day of the hourly RRT sync; after it the site is the only source
   TZ: "Asia/Ho_Chi_Minh",
@@ -209,6 +209,14 @@ function syncFullTime() {
     hired.push({ store, position: txt(r, "position"), kind, on_date: on });
   });
   sb_("post", "/rest/v1/rpc/pt_hc_hired_replace", { rows: hired });
+  // Cancel and On hold: the database works out since when (store, position, request ID and dates only)
+  const OFF = { "cancel": "cancel", "cancelled": "cancel", "on hold": "hold", "onhold": "hold" }, off = [];
+  data.forEach(r => {
+    const kind = OFF[norm_(r[ix.status])], store = txt(r, "store"), id = txt(r, "reqId"); if (!kind || !store || !id) return;
+    const at = kind === "cancel" ? ix.cancelAt : ix.holdAt;
+    off.push({ req_id: id, kind, store, position: txt(r, "position"), req_date: ftDate_(ix.reqDate >= 0 ? r[ix.reqDate] : ""), on_date: at >= 0 ? ftDate_(r[at]) : null });
+  });
+  if (off.length) sb_("post", "/rest/v1/rpc/pt_ft_status_replace", { rows: off });
   const miss = res.unmatched || [];
   return res.rows + " FT đang tuyển · " + res.matched + " khớp cửa hàng" + (miss.length ? " · không khớp: " + miss.slice(0, 8).join(", ") + (miss.length > 8 ? "…" : "") : "");
 }

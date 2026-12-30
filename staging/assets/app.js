@@ -913,7 +913,7 @@
     const where = r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng này";
     const tip = `${n} vị trí full-time đang tuyển tại ${where}${late ? ` · ${late} trễ hạn` : ""}${hasAt ? ` · lúc gửi yêu cầu: ${at}` : ""}`;
     return `<div class="ftrow"><button type="button" class="ftchip${n ? (late ? " ftchip--late" : " ftchip--on") : ""}" data-ft="${r.row}" title="${esc(tip)}" aria-label="${esc(tip)}" ${n || at ? "" : "disabled"}>
-      <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>
+      <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>${window.PTR_HC.chips(r.hc, { id: r.storeId, name: r.store })}
       ${hasAt && at !== n ? `<span class="hint">lúc gửi: <b>${at}</b></span>` : ""}</div>`;
   }
   // ---- Store part-time usage in the ticket's month(s) (HRBP · Manager · Admin only). r.use = [{m:"YYYY-MM", req, pending, tickets, filled, people}]

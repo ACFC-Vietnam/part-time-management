@@ -325,9 +325,10 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await calDay("#bdCal", D(-1)); await calDay("#bdCal", D(2));   // not today: the shift may already have started
   await page.click('#bdReasons [data-reason="Thiếu nhân sự (nghỉ phép, nghỉ việc)"]'); await page.fill("#bdRef", "Email NIKE SGC"); await page.click("#bdGo"); await page.waitForTimeout(700);
   await logout();
-  await loginHR("loan.mai", "ta123456"); await page.waitForSelector("[data-slot]");
-  await page.locator(".req:has-text('AUDIT POOL') [data-slot]").first().click();
-  await page.locator(".req:has-text('OWNDAYS SAIGON CENTER') [data-slot]").first().click();
+  await loginHR("loan.mai", "ta123456"); await page.waitForSelector("[data-slot]:not([hidden])");
+  await page.locator(".req:has-text('AUDIT POOL') [data-slot]:not([hidden])").first().click();
+  await page.locator(".req:has-text('OWNDAYS SAIGON CENTER') [data-past]").first().click();      // its only open day is past: folded until tapped
+  await page.locator(".req:has-text('OWNDAYS SAIGON CENTER') [data-slot]:not([hidden])").first().click();
   await page.waitForSelector("#selBar"); ok(/2<\/b> ca đã chọn · 2 cửa hàng/.test(await page.locator("#selBar").innerHTML()), "selection bar: 2 slots across 2 requests"); await snap("ta-select-slots");
   await page.click("#selGo"); await page.waitForSelector("#ppList [data-pp]");
   await page.fill("#ppQ", "BINH"); await page.click('#ppList [data-pp="800101"]'); await page.waitForSelector("#raSave");

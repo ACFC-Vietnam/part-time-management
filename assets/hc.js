@@ -15,12 +15,33 @@
   const gap = h => h.plan === null || h.actual === null ? null : have(h) - h.plan;
   const gapTag = h => { const g = gap(h); return g === null ? '<span class="hint">–</span>' : g > 0 ? `<span class="tag tag--warn">Vượt ${n(g)}</span>` : g < 0 ? `<span class="tag atag--info">Thiếu ${n(-g)}</span>` : '<span class="tag tag--ok">Đủ</span>'; };
 
-  // one line on a store request (HRBP, Manager, Admin, TA Lead)
-  function row(h, big) {
+  // Full-time headcount of a store: actual / approved plan, and what NEW MASTER says has changed since the actual file.
+  // link = the store's name: the line opens the details (request cards, Ca cần xếp). Shown to HRBP, Manager, Admin, TA Lead.
+  function row(h, big, link) {
     if (!h || h.plan === null && h.actual === null) return big ? '<p class="hint">Chưa có số liệu headcount của cửa hàng này.</p>' : "";
-    return `<div class="hcrow"><span class="hcrow__k">Headcount FT</span><span>Kế hoạch ${h.year}: <b>${n(h.plan)}</b></span><span>Thực tế${h.asOf ? " " + esc(h.asOf.slice(0, 5)) : ""}: <b>${n(h.actual)}</b></span>
-      ${h.done ? `<span>Nhận mới <b>${n(h.done)}</b></span>` : ""}${h.accept ? `<span>Accept Offer <b>${n(h.accept)}</b></span>` : ""}${gap(h) === null ? "" : gapTag(h)}</div>`;
+    // on a card, Onboarded and Accept Offer are the chips next to FT đang tuyển
+    const ch = [!link && h.done ? `<b>+${n(h.done)}</b> Onboarded` : "", !link && h.accept ? `<b>${n(h.accept)}</b> Accept Offer` : "", h.opened ? `<b>${n(h.opened)}</b> yêu cầu mới mở` : "", h.cancel ? `<b class="is-cancel">${n(h.cancel)}</b> Cancel` : "", h.hold ? `<b class="is-hold">${n(h.hold)}</b> On hold` : ""].filter(Boolean);
+    const moved = h.done + h.accept > 0 && gap(h) !== null;      // the tag compares the plan with everyone who is in or coming, so it sits next to that figure
+    const tag = link ? "button" : "div";
+    const text = h.actual === null ? "Chưa có file thực tế" + (ch.length ? " · " + ch.join(" · ") : "") : ch.length ? `Từ ${esc((h.asOf || "").slice(0, 5))}: ${ch.join(" · ")}` : moved ? "" : `Từ ${esc((h.asOf || "").slice(0, 5))}: chưa có thay đổi`;
+    return `<${tag} class="hcrow"${link ? ` type="button" data-hco="${link.id}" data-hcn="${esc(link.name)}"` : ""}>
+      <span class="hcrow__main"><span class="hcrow__k">Headcount FT</span> <span class="hcrow__v"><b>${n(h.actual)}</b>/${n(h.plan)}</span> ${gap(h) === null || moved ? "" : gapTag(h)}<span class="hint">thực tế / kế hoạch ${h.year}</span></span>
+      <span class="hcrow__chg">${text}${moved ? `${text ? " → dự" : "Dự"} kiến <b>${n(have(h))}</b>/${n(h.plan)} ${gapTag(h)}` : ""}</span></${tag}>`;
   }
+  // Onboarded / Accept Offer next to the "FT đang tuyển" chip of a card
+  const chips = (h, link) => !h ? "" : [["ob", "Onboarded", h.done, "+"], ["ao", "Accept Offer", h.accept, ""]].filter(c => c[2]).map(c =>
+    `<button type="button" class="ftchip ftchip--${c[0]}" data-hco="${link.id}" data-hcn="${esc(link.name)}" title="${c[0] === "ob" ? `Đã nhận việc từ ${esc(h.asOf || "")}` : "Đã nhận offer, chưa đi làm"}"><span class="ftchip__k">${c[1]}</span> <b>${c[3]}${n(c[2])}</b></button>`).join("");
+  const CHG = { done: ["Onboarded", "ok"], accept: ["Accept Offer", "info"], open: ["Yêu cầu mới mở", "warn"], cancel: ["Cancel", "err"], hold: ["On hold", "warn"] };
+  const chgTable = r => !r.changes || !r.changes.length ? "" : `<h3 class="subhead">Thay đổi tuyển dụng FT${r.sum.asOf ? " từ " + esc(r.sum.asOf) : ""}</h3>
+    <table class="daytable hcchg"><tbody>${r.changes.map(c => `<tr><td>${c.d ? esc(dmy(c.d)) : "–"}</td><td>${esc(c.pos)}</td><td><span class="tag ${CHG[c.k][1] === "info" ? "atag--info" : "tag--" + CHG[c.k][1]}">${CHG[c.k][0]}</span></td></tr>`).join("")}</tbody></table>`;
+  // details from a card
+  async function open(id, name) {
+    const draw = body => U().openModal(`<h2 class="modal__title" id="modalTitle">${esc(name)}</h2>${body}<div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button></div>`, true);
+    draw('<p class="hint"><span class="spinner"></span> Đang tải…</p>');
+    const r = await U().api("hc_store", { store: id });
+    if (!document.getElementById("modal").hidden) draw(r.ok ? row(r.sum, true) + chgTable(r) + `<h3 class="subhead">Theo vị trí</h3>${posTable(r)}` : `<div class="notice atn notice--err">${esc(r.error)}</div>`);
+  }
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-hco]"); if (!b) return; e.stopPropagation(); open(Number(b.dataset.hco), b.dataset.hcn); }, true);
   function posTable(r) {
     return `<table class="daytable hcpos"><thead><tr><td>Vị trí</td><td>Kế hoạch</td><td>Thực tế</td><td>Nhận mới</td><td>Accept Offer</td><td>Đang tuyển</td></tr></thead><tbody>${r.positions.map(p =>
       `<tr><td>${esc(p.pos || "Tổng (file không chia vị trí)")}</td><td>${n(p.plan)}</td><td>${n(p.actual)}</td><td>${p.done || "–"}</td><td>${p.accept || "–"}</td><td>${p.open || "–"}</td></tr>`).join("")}</tbody></table>`;
@@ -31,7 +52,7 @@
       <div class="modal__actions"><button class="btn btn--ghost" type="button" data-close>Đóng</button></div>`, true);
     draw('<p class="hint"><span class="spinner"></span> Đang tải…</p>');
     const r = await U().api("hc_store", { store: id, year: H.data.year });
-    draw(r.ok ? posTable(r) : `<div class="notice atn notice--err">${esc(r.error)}</div>`);
+    draw(r.ok ? chgTable(r) + `<h3 class="subhead">Theo vị trí</h3>` + posTable(r) : `<div class="notice atn notice--err">${esc(r.error)}</div>`);
   }
 
   // ---------------------------------------------------------------- page
@@ -175,5 +196,5 @@
       U().busy(go, false); U().closeModal(); U().toast("Đã tải headcount."); page(view, true);
     });
   }
-  window.PTR_HC = { page, row, _read: { readPlan, readActual }, reset: () => { H.data = null; } };
+  window.PTR_HC = { page, row, chips, _read: { readPlan, readActual }, reset: () => { H.data = null; } };
 })();

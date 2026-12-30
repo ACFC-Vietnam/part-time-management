@@ -876,7 +876,7 @@
         <div class="req__code">${esc(r.code)}${r.event && r.brand !== "SP" ? " · Sale Project " + esc(r.event) : ""}${hr || isProject() ? " · " + esc(r.position) : ""}</div></div>${stateBadge(L, r)}</div>
       ${r.reason || r.note ? `<div class="req__note"><span class="reasontag">${esc(r.reason)}</span>${esc(r.note)}${r.urgentReason ? `<div class="hint">Lý do gấp: ${esc(r.urgentReason)}</div>` : ""}</div>` : ""}
       ${hr ? ftChipHTML(r) : ""}
-      ${hr && r.hc ? window.PTR_HC.row(r.hc) : ""}
+      ${hr && r.hc ? window.PTR_HC.row(r.hc, false, { id: r.storeId, name: r.store }) : ""}
       ${hr ? useRowHTML(r) : ""}
       ${r.state === "rejected" ? `<div class="notice notice--err"><span class="notice__icon">✕</span><div>${esc(r.decidedBy || "HRBP")} từ chối: ${esc(r.decisionNote || "")}</div></div>` : ""}
       ${r.state === "cancelled" && r.cancelReason ? `<div class="hint">Lý do hủy: ${esc(r.cancelReason)}</div>` : ""}
@@ -913,7 +913,7 @@
     const where = r.type === "audit" ? "các cửa hàng trong pool" : "cửa hàng này";
     const tip = `${n} vị trí full-time đang tuyển tại ${where}${late ? ` · ${late} trễ hạn` : ""}${hasAt ? ` · lúc gửi yêu cầu: ${at}` : ""}`;
     return `<div class="ftrow"><button type="button" class="ftchip${n ? (late ? " ftchip--late" : " ftchip--on") : ""}" data-ft="${r.row}" title="${esc(tip)}" aria-label="${esc(tip)}" ${n || at ? "" : "disabled"}>
-      <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>
+      <span class="ftchip__k">FT đang tuyển</span> <b>${n}</b>${late ? `<span class="ftchip__late">${late} trễ</span>` : ""}${n ? '<span class="ftchip__go" aria-hidden="true">›</span>' : ""}</button>${window.PTR_HC.chips(r.hc, { id: r.storeId, name: r.store })}
       ${hasAt && at !== n ? `<span class="hint">lúc gửi: <b>${at}</b></span>` : ""}</div>`;
   }
   // ---- Store part-time usage in the ticket's month(s) (HRBP · Manager · Admin only). r.use = [{m:"YYYY-MM", req, pending, tickets, filled, people}]
@@ -1383,7 +1383,7 @@
   function drawTA() {
     const T = state.ta, view = document.getElementById("view"); if (!view || state.taTab !== "shifts") return;
     const canPick = hasRole("ta", "ta_lead", "manager", "admin");
-    T.mode = canPick ? (T.mode || "shift") : "shift"; T.sel = T.sel || new Map();
+    T.mode = canPick ? (T.mode || "shift") : "shift"; T.sel = T.sel || new Map(); T.past = T.past || new Set();
     if (T.shifts && T.mode === "person") { drawPersonMode(view); return; }
     if (!T.shifts) { view.innerHTML = `<h1 class="page-title">Ca cần xếp</h1><p class="page-sub">Đang tải ca và danh sách ứng viên…</p><div class="reqs"><div class="skeleton"></div><div class="skeleton"></div></div>`; return; }
     const today = T.today, q = normTxt(T.q), lead = sess().lead;
@@ -1419,12 +1419,19 @@
     view.querySelectorAll("[data-ta-open]").forEach(b => b.addEventListener("click", () => openTAShift(b.dataset.taOpen)));
     bindFT(view, id => T.shifts.find(s => s.row === id));
     bindModeSeg(view);
-    view.querySelectorAll("[data-slot]").forEach(b => b.addEventListener("click", () => {
+    const bindSlots = root => root.querySelectorAll("[data-slot]").forEach(b => b.addEventListener("click", () => {
       const k = b.dataset.slot;
       if (T.sel.has(k)) T.sel.delete(k); else { const sl = slotOf(k); if (sl) T.sel.set(k, sl); }
       b.classList.toggle("is-sel", T.sel.has(k)); b.setAttribute("aria-pressed", T.sel.has(k));
       drawSelBar();
     }));
+    const bindPast = root => root.querySelectorAll("[data-past]").forEach(b => b.addEventListener("click", () => {
+      const id = Number(b.dataset.past), x = list.find(s => s.id === id), card = b.closest(".req");
+      if (T.past.has(id)) T.past.delete(id); else T.past.add(id);
+      const box = document.createElement("div"); box.innerHTML = taCardHTML(x); const next = box.firstElementChild, from = card.querySelector(".datelist"), to = next.querySelector(".datelist");
+      from.replaceWith(to); bindSlots(to); bindPast(to); to.querySelector("[data-past]").focus({ preventScroll: true });
+    }));
+    bindSlots(view); bindPast(view);
     drawSelBar();
   }
 
@@ -1578,7 +1585,8 @@
       const picked = all.filter(s => T.pon.has(s.key));
       T.pon.forEach(k => { if (!all.some(s => s.key === k)) T.pon.delete(k); });
       const rows = all.map(s => ({ s, why: T.pon.has(s.key) ? "" : whyNot(info, s, picked) }));
-      const fit = rows.filter(r => !r.why), hidden = rows.length - fit.length, shown = T.pshowAll ? rows : fit;
+      const fit = rows.filter(r => !r.why), hidden = rows.length - fit.length, every = T.pshowAll ? rows : fit;
+      const isOld = r => r.s.date < T.today, old = every.filter(isOld).length, shown = every.filter(r => T.ppast || !isOld(r) || T.pon.has(r.s.key));
       const byDate = {}; shown.forEach(r => { (byDate[r.s.date] = byDate[r.s.date] || []).push(r); });
       const mine = info.busy.filter(b => b.date >= T.today);
       body = `<div class="personcard"><div><div class="personrow__name">${esc(info.name)}</div><div class="hint">MSNV ${esc(info.msnv)}${info.active ? "" : ' · <span class="reqmark">không còn trong danh sách đã xác nhận</span>'}</div></div>
@@ -1589,8 +1597,9 @@
           ${mine.length ? `<div class="datelist">${mine.map(b => `<span class="datepill" title="${esc(b.store)}">${dowDm(b.date)} ${b.start}–${b.end}</span>`).join("")}</div>` : `<p class="hint">Chưa có ca nào.</p>`}</details>
         <h3 class="subhead">Ca phù hợp <span class="hint">· còn trống, trong phạm vi bạn xếp, không trùng giờ, còn đủ giờ tháng</span></h3>
         ${hidden ? `<label class="check" style="margin-bottom:8px"><input type="checkbox" id="pmAll" ${T.pshowAll ? "checked" : ""}> Hiện cả ${hidden} ca không phù hợp (kèm lý do)</label>` : ""}
+        ${old ? `<button type="button" class="datepill pasttgl" id="pmPast" aria-expanded="${!!T.ppast}" style="margin-bottom:8px">${T.ppast ? "‹ Ẩn ca ngày đã qua" : `${old} ca ngày đã qua ›`}</button>` : ""}
         ${Object.keys(byDate).length ? `<div class="slotlist">${Object.keys(byDate).sort().map(d => byDate[d].map(r => slotRowHTML(r.s, r.why, T.pon.has(r.s.key), !!r.why)).join("")).join("")}</div>`
-          : `<div class="card empty" style="padding:22px"><div>Không còn ca nào phù hợp với người này trong phạm vi bạn xếp.</div></div>`}
+          : `<div class="card empty" style="padding:22px"><div>${old ? "Không còn ca nào phù hợp từ hôm nay trở đi." : "Không còn ca nào phù hợp với người này trong phạm vi bạn xếp."}</div></div>`}
         ${T.presult ? assignResultHTML(T.presult) : ""}
         ${picked.length ? `<div class="pmsave"><div><b>${picked.length}</b> ca · ${fmtN(picked.reduce((a, s) => a + s.hrs, 0), 1)} giờ</div><button type="button" class="btn btn--primary" id="pmSave">Lưu ${picked.length} ca</button></div>` : ""}`;
     }
@@ -1612,6 +1621,7 @@
       return;
     }
     view.querySelector("#pmChange").addEventListener("click", () => { T.pinfo = null; T.pon = new Set(); T.presult = null; drawTA(); });
+    const pp = view.querySelector("#pmPast"); pp && pp.addEventListener("click", () => { T.ppast = !T.ppast; drawTA(); });
     const sa = view.querySelector("#pmAll"); sa && sa.addEventListener("change", () => { T.pshowAll = sa.checked; drawTA(); });
     view.querySelectorAll("[data-pick-slot]").forEach(c => c.addEventListener("change", () => { if (c.checked) T.pon.add(c.dataset.pickSlot); else T.pon.delete(c.dataset.pickSlot); T.presult = null; drawTA(); }));
     const sv = view.querySelector("#pmSave");
@@ -1624,13 +1634,16 @@
     });
   }
 
+  // days already past are folded behind one pill; tap it to see every day (a ticked day always stays visible)
+  const pastLabel = (n, open) => open ? "‹ Ẩn ngày đã qua" : `${n} ngày đã qua ›`;
   function taCardHTML(x) {
     const st = x.st, pct = st.total ? Math.round(st.filled / st.total * 100) : 0, n = { reason: x.reason, note: x.note };
     const T = state.ta, pickable = x.mine && T.mode === "shift" && hasRole("ta", "ta_lead", "manager", "admin");
     const pickDays = pickable ? Object.keys(x.dates).filter(d => d >= T.from && x.dates[d].open > 0).sort() : [];
+    const past = pickDays.filter(d => d < T.today), more = !!T.past && T.past.has(x.id);
     const pills = pickable
-      ? pickDays.map(d => { const k = x.id + "|" + d, on = T.sel.has(k);
-          return `<button type="button" class="datepill slotpick${x.dates[d].urgent ? " is-urgent" : ""}${d < T.today ? " is-past" : ""}${on ? " is-sel" : ""}" data-slot="${k}" aria-pressed="${on}" title="Chọn ngày này để xếp người">${dowDm(d)} <b>·${x.dates[d].open}</b></button>`; }).join("")
+      ? (past.length ? `<button type="button" class="datepill pasttgl" data-past="${x.id}" aria-expanded="${more}">${pastLabel(past.length, more)}</button>` : "") + pickDays.map(d => { const k = x.id + "|" + d, on = T.sel.has(k);
+          return `<button type="button" class="datepill slotpick${x.dates[d].urgent ? " is-urgent" : ""}${d < T.today ? " is-past" : ""}${on ? " is-sel" : ""}"${d < T.today && !more && !on ? " hidden" : ""} data-slot="${k}" aria-pressed="${on}" title="Chọn ngày này để xếp người">${dowDm(d)} <b>·${x.dates[d].open}</b></button>`; }).join("")
       : st.openDays.slice(0, 6).map(d => `<span class="datepill${x.dates[d].urgent ? " is-urgent" : ""}">${dowDm(d)} <b>·${x.dates[d].open}</b></span>`).join("") + (st.openDays.length > 6 ? `<span class="datepill">+${st.openDays.length - 6}</span>` : "");
     return `<article class="card req${x.mine ? "" : " is-ro"}">
       <div class="req__store">${esc(x.store)}<span class="hint"> · ${esc(x.city)}${x.type !== "store" ? " · " + esc(TYPE_LABEL[x.type] || x.type) : ""}</span></div>
@@ -1638,10 +1651,11 @@
         ${st.open ? `<span class="badge badge--open">Còn ${st.open} slot</span>` : st.pastOpen ? `<span class="badge badge--back">Trống ngày đã qua</span>` : `<span class="badge badge--done">Đủ người</span>`}</div>
       ${n.reason || n.note ? `<div class="req__note">${n.reason ? `<span class="reasontag">${esc(n.reason)}</span>` : ""}${esc(n.note)}</div>` : ""}
       ${ftChipHTML(x)}
+      ${x.hc ? window.PTR_HC.row(x.hc, false, { id: x.storeId, name: x.store }) : ""}
       ${st.total ? `<div class="progress" aria-label="Đã xếp ${pct}%"><div class="progress__ok" style="width:${pct}%"></div><div class="progress__open" style="width:${100 - pct}%"></div></div>` : ""}
       ${pills ? `<div class="datelist" style="margin:0">${pills}</div>` : ""}
       ${x.stores && x.stores.length ? `<div class="hint">Pool ${x.stores.length} cửa hàng: ${x.stores.slice(0, 4).map(esc).join(", ")}${x.stores.length > 4 ? "…" : ""}</div>` : ""}
-      ${st.pastOpen ? `<div class="hint">${st.pastOpen} ngày đã qua còn trống (xếp bù trong 30 ngày).</div>` : ""}
+      ${st.pastOpen && !pickable ? `<div class="hint">${st.pastOpen} ngày đã qua còn trống (xếp bù trong 30 ngày).</div>` : ""}
       <div class="req__actions"><button class="btn ${x.mine && !pickable ? "btn--primary" : "btn--ghost"} btn--sm" type="button" data-ta-open="${esc(x.code)}">${x.mine ? (pickable ? "Chi tiết / sửa người" : "Xếp người") : "Xem"}</button></div>
       <div class="req__meta">TA phụ trách: <b>${esc(x.owner || "chưa gán")}</b> · ${esc(x.region || "?")}${x.mine ? "" : " · chỉ xem"}</div>
     </article>`;
