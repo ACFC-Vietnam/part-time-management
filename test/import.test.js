@@ -40,6 +40,22 @@ let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) pass++; else { fail++; 
   await db.query("begin; set local role authenticated;");
   try { await db.query("select * from public.mirror_slots"); ok(false, "authenticated blocked from mirror"); } catch (e) { ok(/permission/.test(e.message), "authenticated blocked from mirror"); }
   await db.query("rollback");
+  // 0030: repeatable RRT sync
+  const sync = async p => { await db.query("begin; set local role service_role;"); const x = (await db.query("select public.pt_rrt_sync($1) r", [JSON.stringify(p)])).rows[0].r; await db.query("commit"); return x; };
+  const two = JSON.parse(JSON.stringify(payload.tickets.slice(0, 2)));
+  r = await sync({ tickets: two }); ok(r.same === 2 && r.created === 0, "sync: nothing changed", r);
+  const id0 = (await db.query("select id from public.tickets where legacy_code='ODS_SGCMAL_PT_0900_1700'")).rows[0].id;
+  two[0].days[0].slots[0].status = "cancelled"; Object.assign(two[0].days[0].slots[1], { status: "filled", msnv: "800101", name: "NGUYEN VAN A" }); two[0].days[1].slots.pop();
+  r = await sync({ tickets: two }); ok(r.updated === 1 && r.same === 1, "sync: one request updated in place", r);
+  const sl = (await db.query("select s.work_date::text d, s.seq, s.status, (select msnv from public.assignments a where a.slot_id=s.id and released_at is null) m from public.slots s where ticket_id=$1 order by 1,2", [id0])).rows;
+  ok(sl.length === 4 && sl[0].status === "cancelled" && !sl[0].m && sl[1].status === "filled" && sl[1].m === "800101" && sl[3].status === "cancelled" && !sl[3].m, "sync: filled, cancelled and deleted shifts", sl);
+  const hc = (await db.query("select headcount from public.ticket_days where ticket_id=$1 order by work_date", [id0])).rows.map(x => x.headcount); ok(hc.join() === "1,0", "sync: headcount follows", hc);
+  await db.query("insert into public.ticket_log (ticket_id, actor_name, action, message) values ($1, 'TA', 'assigned', 'x')", [id0]);
+  two[0].days[0].slots[1].status = "open"; r = await sync({ tickets: two }); ok(r.kept === 1 && r.updated === 0, "sync: a request edited on the site is kept", r);
+  r = await sync({ tickets: [], all_keys: [], from: "2026-12-01" }); ok(r.removed === 1, "sync: a request deleted from the RRT is cancelled, the edited one is not", r);
+  await db.query("begin; set local role authenticated;");
+  try { await db.query("select public.pt_rrt_sync('{}'::jsonb)"); ok(false, "authenticated can't sync RRT"); } catch (e) { ok(/permission/.test(e.message), "authenticated can't sync RRT"); }
+  await db.query("rollback");
   await db.query("begin; set local role authenticated;");
   try { await db.query("select public.pt_import_rrt('{}'::jsonb)"); ok(false, "authenticated can't import"); } catch (e) { ok(/permission|not allowed/.test(e.message), "authenticated can't import"); }
   await db.query("rollback");
