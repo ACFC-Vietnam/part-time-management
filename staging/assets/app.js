@@ -1297,6 +1297,7 @@
     if (isRequester()) return (c.attTodo || []).map(b => `<button type="button" class="todo${b.late ? " is-late" : ""}" data-batch="${b.id}"><b>${b.back ? "TA trả lại bảng công" : "Kiểm tra bảng công"}</b> kỳ ${esc(b.period)} · ${esc(b.label)}
       <span class="hint">${b.late ? "Đã quá hạn, vui lòng xác nhận ngay" : "Hạn " + esc(dueLabel(b.dueAt))}${b.back && b.reason ? " · " + esc(b.reason) : ""}</span></button>`);
     return [
+      c.attDraft && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="draft"><b>${c.attDraft}</b> bảng công chưa gửi cửa hàng kiểm tra</button>` : "",
       c.attTa && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="store_done"><b>${c.attTa}</b> bảng công chờ TA kiểm tra</button>` : "",
       c.attLate && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="overdue"><b>${c.attLate}</b> bảng công cửa hàng quá hạn xác nhận</button>` : "",
       c.attHr && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-att="submitted"><b>${c.attHr}</b> bảng công chờ HRBP xác nhận</button>` : "",

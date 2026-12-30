@@ -866,7 +866,6 @@ body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h
 /* ---------- timesheet: the store works on its lines (0033) ---------- */
 .atst { display: flex; gap: 6px; flex-wrap: nowrap; }
 .atst .btn { white-space: nowrap; }
-.atst .btn.is-on { border-color: var(--err); color: var(--err); }
 .atask { display: inline-block; background: #FFF3DC; color: #6E4200; border-radius: 8px; padding: 2px 8px; font-size: 12.5px; }
 .athist { margin: 4px 0 12px; font-size: 13px; }
 .athist ol { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }

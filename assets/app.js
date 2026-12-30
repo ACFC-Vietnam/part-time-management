@@ -55,7 +55,7 @@
   function logout(silent) {
     if (state.session) window.PTR_API.call({ action: "logout" });
     state.session = null; state.list = null; state.draft = null; state.ta = null; state.dash = null; state.taTab = null; state.backdate = null;
-    state.counts = null; window.PTR_NOTIF.clear(); state.hr = null; state.admin = null; window.PTR_HC.reset(); clearInterval(state.pollTimer);
+    state.counts = null; window.PTR_NOTIF.clear(); state.hr = null; state.admin = null; window.PTR_HC.reset(); window.PTR_ATT.reset(); clearInterval(state.pollTimer);
     if (state.publicMeta) state.meta = state.publicMeta;
     try { window.PTR_STORE.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
     document.getElementById("storeChip").hidden = true; document.body.classList.remove("is-auth");
@@ -442,6 +442,31 @@
     if (m.ok && !m.public) state.meta = m;
     if (res.session.mustChange) { openPassword(true, typedSecret); return; }
     startApp();
+  }
+  // a refresh comes back to the same screen: remembered in this tab only, for this person (sessionStorage)
+  const KEY_PLACE = (CFG.STORAGE_PREFIX || "") + "ptr.place";
+  const placeUser = () => { const s = sess(); return [s.role, s.account || "", s.store || "", s.name || ""].join("|"); };
+  window.addEventListener("pagehide", () => {
+    try {
+      if (!state.session || !document.getElementById("view")) { sessionStorage.removeItem(KEY_PLACE); return; }
+      sessionStorage.setItem(KEY_PLACE, JSON.stringify({ u: placeUser(), tab: isRequester() ? state.tab : state.taTab, sec: (state.admin || {}).sec || "", att: window.PTR_ATT.place(), y: window.scrollY }));
+    } catch (e) { /* storage blocked */ }
+  });
+  function restorePlace() {
+    let p = null; try { p = JSON.parse(sessionStorage.getItem(KEY_PLACE) || "null"); sessionStorage.removeItem(KEY_PLACE); } catch (e) { /* ignore */ }
+    if (!p || p.u !== placeUser() || !p.tab) return;
+    if (isRequester()) state.tab = p.tab; else state.taTab = p.tab;
+    if (p.sec && p.tab === "admin" && ADMIN_SECS.some(s => s[0] === p.sec)) state.admin = { sec: p.sec, roleF: "", data: null };
+    window.PTR_ATT.place(p.att);
+    if (p.y > 0) {                                                       // scroll back once the page is long enough again, unless the person moves first
+      let n = 0, stop = false; const quit = () => { stop = true; };
+      ["wheel", "touchstart", "keydown", "pointerdown"].forEach(e => window.addEventListener(e, quit, { once: true, passive: true }));
+      const t = setInterval(() => {
+        const far = document.documentElement.scrollHeight - window.innerHeight >= p.y;
+        if (stop || ++n > 40) { clearInterval(t); return; }
+        if (far) { window.scrollTo(0, p.y); clearInterval(t); }
+      }, 150);
+    }
   }
   function startApp() {
     renderMain();
@@ -1110,12 +1135,12 @@
     const c = state.counts || {}, sub = document.getElementById("subnav");
     if (isRequester()) {
       const up = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : 0;
-      window.PTR_NAV.draw({ screens: REQ_TABS, cur: state.tab, attr: "data-tab", keepOrder: true, sub, badge: k => k === "inbox" ? { n: c.unread, hot: true } : k === "list" ? { n: up } : null,
+      window.PTR_NAV.draw({ screens: REQ_TABS, cur: state.tab, attr: "data-tab", keepOrder: true, sub, badge: k => k === "inbox" ? { n: (c.attTodo || []).length + (reqNews() || []).length, hot: true } : k === "att" ? { n: (c.attTodo || []).length, hot: true } : k === "list" ? { n: up } : null,
         go: k => { state.tab = k; renderMain(); } });
       return;
     }
     window.PTR_NAV.draw({ screens: hrTabs(), cur: state.taTab === "admin" ? "admin:" + ((state.admin || {}).sec || "users") : state.taTab, attr: "data-tatab", sub,
-      badge: k => k === "approve" ? { n: c.pending, hot: !!c.pendingUrgent } : k === "shifts" && !hasRole("hrbp") ? { n: c.toAssign } : k === "inbox" ? { n: todoCards().length, hot: true } : k === "admin:users" ? { n: c.resets, hot: true } : null,
+      badge: k => k === "approve" ? { n: c.pending, hot: !!c.pendingUrgent } : k === "shifts" && !hasRole("hrbp") ? { n: c.toAssign } : k === "inbox" ? { n: todoCards().length, hot: true } : k === "admin:users" ? { n: c.resets, hot: true } : k === "att" ? { n: attWork(), hot: true } : null,
       go: goHR });
   }
   function goHR(k) {
@@ -1260,24 +1285,38 @@
     bellCount();
     if (document.getElementById("subnav")) drawNav();
     window.PTR_NOTIF.poll(c.unread);
-    if (prev && document.getElementById("toAllNotif") && !isRequester()) renderInbox(document.getElementById("view"));
+    if (prev && document.getElementById("toAllNotif")) renderInbox(document.getElementById("view"));
   }
+  // timesheets waiting for this HR person: TA side (checked by the store, returned by HRBP, store late) or HRBP side
+  const attWork = () => { const c = state.counts || {}; return hasRole("ta", "ta_lead") ? (c.attTa || 0) + (c.attLate || 0) : hasRole("hrbp") ? c.attHr || 0 : 0; };
+  // a requester's unread updates, without the notices of timesheets that are already listed as a task
+  const reqNews = () => { const L = window.PTR_NOTIF.list(), ids = ((state.counts || {}).attTodo || []).map(b => b.id); return L && L.filter(i => !i.read && ids.indexOf(i.batch) < 0); };
   // tasks waiting for this person, as [key, html]; the notifications themselves are behind the bell (assets/notif.js)
   function todoCards() {
     const c = state.counts || {};
+    if (isRequester()) return (c.attTodo || []).map(b => `<button type="button" class="todo${b.late ? " is-late" : ""}" data-batch="${b.id}"><b>${b.back ? "TA trả lại bảng công" : "Kiểm tra bảng công"}</b> kỳ ${esc(b.period)} · ${esc(b.label)}
+      <span class="hint">${b.late ? "Đã quá hạn, vui lòng xác nhận ngay" : "Hạn " + esc(dueLabel(b.dueAt))}${b.back && b.reason ? " · " + esc(b.reason) : ""}</span></button>`);
     return [
+      c.attDraft && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="draft"><b>${c.attDraft}</b> bảng công chưa gửi cửa hàng kiểm tra</button>` : "",
+      c.attTa && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="store_done"><b>${c.attTa}</b> bảng công chờ TA kiểm tra</button>` : "",
+      c.attLate && hasRole("ta", "ta_lead", "admin") ? `<button type="button" class="todo" data-att="overdue"><b>${c.attLate}</b> bảng công cửa hàng quá hạn xác nhận</button>` : "",
+      c.attHr && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-att="submitted"><b>${c.attHr}</b> bảng công chờ HRBP xác nhận</button>` : "",
       c.pending && hasRole("hrbp", "manager", "admin") ? `<button type="button" class="todo" data-go="approve"><b>${c.pending}</b> yêu cầu chờ duyệt${c.pendingUrgent ? ` · <span class="urgtag">${c.pendingUrgent} gấp</span>` : ""}</button>` : "",
       c.toAssign && hasRole("ta", "ta_lead", "manager", "admin") ? `<button type="button" class="todo" data-go="shifts"><b>${c.toAssign}</b> slot còn trống trong 14 ngày tới (phạm vi bạn xếp được)</button>` : "",
       c.resets && hasRole("admin") ? `<button type="button" class="todo" data-go="admin:users"><b>${c.resets}</b> tài khoản xin đặt lại mã PIN / mật khẩu</button>` : ""].filter(Boolean);
   }
+  const dueLabel = ts => { const d = new Date(ts); return pad(d.getHours()) + ":" + pad(d.getMinutes()) + " " + pad(d.getDate()) + "/" + pad(d.getMonth() + 1); };
   function renderInbox(view) {
-    const N = window.PTR_NOTIF, todo = isRequester() ? [] : todoCards(), mine = isRequester() ? N.list() && N.list().filter(i => !i.read) : [];
+    const N = window.PTR_NOTIF, todo = todoCards(), mine = isRequester() ? reqNews() : [];
     view.innerHTML = `
       <div class="listhead"><div><h1 class="page-title">Việc cần làm</h1><p class="page-sub" style="margin:0"><button type="button" class="linkbtn" id="toAllNotif">Tất cả thông báo</button></p></div></div>
-      ${!mine ? `<div class="skeleton"></div>` : todo.length ? `<div class="todos formcol">${todo.join("")}</div>` : mine.length ? `<div class="card inbox formcol" id="todoList">${mine.map(N.row).join("")}</div>`
+      ${todo.length ? `<div class="todos formcol">${todo.join("")}</div>` : ""}
+      ${!mine ? `<div class="skeleton"></div>` : mine.length ? `${todo.length ? `<h2 class="notif__part">Thông báo mới</h2>` : ""}<div class="card inbox formcol" id="todoList">${mine.map(N.row).join("")}</div>` : todo.length ? ""
         : `<div class="card empty"><div class="empty__icon">✓</div><div>Không có việc cần làm.</div></div>`}`;
     view.querySelector("#toAllNotif").addEventListener("click", goNotif);
     view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => goHR(b.dataset.go)));
+    view.querySelectorAll("[data-batch]").forEach(b => b.addEventListener("click", () => window.PTR_ATT.openBatch(Number(b.dataset.batch))));
+    view.querySelectorAll("[data-att]").forEach(b => b.addEventListener("click", () => window.PTR_ATT.openList(b.dataset.att)));
     if (mine && mine.length) N.wire(view);
   }
   function goNotif() { if (!leaveOK()) return; if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
@@ -2468,7 +2507,7 @@ const REGIONS = ["South", "North"];
   }
 
   // ---------------------------------------------------------------- toolkit for assets/att.js (Phase 2)
-  window.PTR_UI = { SAVEBAR, bindSave, leaveOK, api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
+  window.PTR_UI = { recount: pollCounts, SAVEBAR, bindSave, leaveOK, api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
     go: tab => { if (isRequester()) { state.tab = tab; renderMain(); } else { state.taTab = tab; renderHR(); } } };
 
   // ---------------------------------------------------------------- boot
@@ -2506,6 +2545,7 @@ const REGIONS = ["South", "North"];
     if (!s.ok) { renderLogin(); return; }
     state.session.session = s.session; state.session.exp = Date.now() + 365 * 864e5; saveSession(state.session);   // every visit renews it
     if (s.session.mustChange) { renderLogin(); openPassword(true); return; }
+    restorePlace();
     startApp();
   })();
 })();

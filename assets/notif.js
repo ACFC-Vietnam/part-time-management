@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const KEY = ((window.PTR_CONFIG || {}).STORAGE_PREFIX || "") + "ptr.notif", AWAY = 30 * 60e3;
-  const ICON = { att_uploaded: "⏱", att_sent: "📋", att_verified: "🏬", att_submitted: "📤", att_decided: "✅", att_reopened: "↺", att_late: "✎", submitted: "📝", approved: "✅",
+  const ICON = { att_uploaded: "⏱", att_sent: "📋", att_verified: "🏬", att_submitted: "📤", att_decided: "✅", att_reopened: "↺", att_returned: "↩", att_taken: "⏩", att_late: "✎", submitted: "📝", approved: "✅",
     rejected: "⛔", reduced: "➖", cancelled: "🚫", assigned: "👤", released: "↩", expired: "⌛", backdated: "↺", reset_request: "🔑" };
   let H = null, items = null, ses = null, run = 0;
   const pop = () => document.getElementById("notifPop"), bell = () => document.getElementById("bellBtn");

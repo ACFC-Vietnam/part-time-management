@@ -9,7 +9,7 @@ for (const f of fs.readdirSync(dir).filter(f => /\.sql$/.test(f)).sort()) {
   const re = /\b(update|delete\s+from)\s+[^;]*;/gis; let m;
   while ((m = re.exec(s))) {
     const st = m[0];
-    if (/^update\s+(set|skip|of|on|nowait)\b/i.test(st)) continue;        // ON CONFLICT DO UPDATE SET / FOR UPDATE ...
+    if (/^update\s+(set|skip|of|on|nowait|loop)\b/i.test(st)) continue;        // ON CONFLICT DO UPDATE SET / FOR UPDATE ...
     if (!/\bwhere\b/i.test(top(st))) { bad++; console.log(`✗ ${f}:${s.slice(0, m.index).split("\n").length} ${st.replace(/\s+/g, " ").slice(0, 110)}`); }
   }
 }
