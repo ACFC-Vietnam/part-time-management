@@ -154,9 +154,9 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok((await page.locator(".userow").count()) === 0, "TA does not see month usage");
   await page.click(`[data-ta-open="${code1}"]`); await page.waitForSelector("#candList");
   await page.fill("#candQ", "ANH");
-  ok(/còn 94h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
+  ok(/còn 90h T/.test(await page.locator('[data-cand="800100"]').innerText()), "candidate shows hours left this month");
   await page.click('[data-cand="800100"]'); await page.waitForSelector("#taCal");
-  ok(/tối đa 94 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
+  ok(/tối đa 90 giờ/.test(await page.locator("#taHours").innerText()) && (await page.locator("#taHours .hourscell").count()) >= 1, "person card shows monthly hours");
   await calDay("#taCal", D(1)); await calDay("#taCal", D(6));
   await page.click("#taSave"); await page.waitForSelector(".notice--ok"); ok((await page.locator("#modalBody").innerText()).includes("đã xếp 2 ngày"), "TA saved 2 days"); await snap("ta-saved");
   await page.click("#modalBody [data-close]");
@@ -223,6 +223,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   ok(/2 người: /.test(await page.locator("#mkRows").innerText()) && (await page.locator("#mkRows").innerText()).includes("Chưa có người"), "groups list their people");
   await page.click("#mkAdd"); await page.locator('.mkrow [data-k="name"]').last().fill("Marketing – Nhóm 3"); await page.locator('.mkrow [data-k="brands"]').last().fill("NIK"); await page.click("#mkSave"); await page.waitForTimeout(700);
   ok((await page.locator(".mkrow").count()) === 3 && (await toastText()).includes("Đã lưu nhóm"), "new Marketing group saved without an account");
+  await tab("admin:users"); await page.click("#uNew"); await page.selectOption("#fR", "cb"); await page.fill("#fU", "new.cb@acfc.com.vn"); await page.fill("#fN", "New CB"); await page.click("#fOk"); await page.waitForTimeout(700); ok((await text()).includes("new.cb@acfc.com.vn"), "admin created a C&B account");
   await tab("admin:users"); await page.click("#uNew"); await page.selectOption("#fR", "requester"); await page.selectOption("#fK", "marketing");
   ok(await page.locator("#fD").isVisible() && (await page.locator("#fULabel").innerText()).includes("Email công ty"), "Marketing person: e-mail + group list");
   await page.fill("#fU", "mkt.three@acfc.com.vn"); await page.fill("#fN", "Mkt Three"); await page.selectOption("#fD", "MKT3"); const mkPw = await page.inputValue("#fP"); await page.click("#fOk"); await page.waitForTimeout(700);

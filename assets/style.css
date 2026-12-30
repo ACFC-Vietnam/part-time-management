@@ -185,7 +185,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (min-width: 960px) {
   .newreq { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr); align-items: start; }
   .newreq__side { position: sticky; top: 84px; }
-  .sumbar { display: none !important; }
+  .sumbar:not(.atbar) { display: none !important; }
 }
 .summary { padding: 16px; }
 .summary__title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 10px; }
@@ -553,6 +553,196 @@ body.has-selbar #view { padding-bottom: 90px; }
 .spcard__meta { font-size: 13px; color: var(--muted); }
 .spcard__loc { font-size: 13px; }
 .badge--warn { background: #FFF1DC; color: #8A5300; }
+
+/* ---------------------------------------------------------------- Phase 2: chấm công / lương (assets/att.js) */
+.atperiods { display: grid; gap: 12px; }
+.atperiod { padding: 16px; display: grid; gap: 8px; }
+.atperiod__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.atperiod__title { font-weight: 700; font-size: 16px; }
+.atperiod__foot { font-size: 13px; color: var(--muted); }
+.atstat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; }
+.atcols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 640px) { .atcols { grid-template-columns: 1fr 1fr; } }
+.atrow { cursor: pointer; }
+.atactions { display: flex; gap: 8px; flex-wrap: wrap; }
+.atlines td { vertical-align: top; }
+.atlines tr.is-issue td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.atnotes { white-space: normal !important; min-width: 220px; max-width: 360px; line-height: 1.7; }
+.atnotes .hint { font-size: 12px; }
+.atag--err { background: var(--err-50); color: var(--err); }
+.atag--warn { background: var(--warn-50); color: var(--warn); }
+.atag--info { background: #EEF3FA; color: #23466F; }
+.atag--muted { background: #EFEBE8; color: var(--muted); }
+.atadj { color: #23466F; font-weight: 600; font-family: var(--mono); font-size: .92em; }
+.atmiss { color: var(--err); font-weight: 700; }
+.atlines sup { color: var(--muted); font-size: 10px; margin-left: 1px; }
+.atwarn { margin: 6px 0 0; padding-left: 18px; }
+.atchecks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 200px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.atmult { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+@media (max-width: 960px) { .atmult { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .atmult { grid-template-columns: 1fr; } }
+.atform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.atform .input { flex: 1 1 180px; width: auto; }
+.atform .btn { flex: 0 0 auto; }
+.dtable tr.lv-red td { background: var(--err-50); }
+.dtable tr.lv-amber td { background: var(--warn-50); }
+.notice.atn { display: block; }
+@media (max-width: 720px) {
+  .atactions { width: 100%; }
+  .atactions .btn { flex: 1; }
+  .card.tscroll:has(.atlines) { overflow: visible; padding: 0; }
+  .atlines thead { display: none; }
+  .atlines, .atlines tbody { display: block; width: 100%; }
+  .atlines tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .atlines td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; min-width: 0; max-width: none; }
+  .atlines td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); margin-bottom: 1px; }
+  .atlines td.c-date { grid-column: 1; font-weight: 600; }
+  .atlines td.c-name { grid-column: 2 / -1; }
+  .atlines td.c-full { grid-column: 1 / -1; }
+  .atlines td.c-full:empty { display: none; }
+  .atlines td.atnotes:empty { display: none; }
+  .atlines tr.is-issue td:first-child { box-shadow: none; }
+  .atlines tr.is-issue { box-shadow: inset 3px 0 0 var(--err); }
+  .atlines .c-act .input { width: 100%; }
+}
+/* Phase 2 tables use .tablecard like the Admin tab; timesheet lines keep their own phone layout */
+.tablecard .atlines td { vertical-align: top; }
+.card.section + .card.section { margin-top: 12px; }
+.atunit { display: inline-block; width: 36px; text-align: left; margin-left: 4px; }
+.tablecard .atlines th, .tablecard .atlines td { padding: 10px 8px; }
+.tablecard .atlines th:first-child, .tablecard .atlines td:first-child { padding-left: 14px; }
+.tablecard .atlines th:last-child, .tablecard .atlines td:last-child { padding-right: 14px; }
+.atlines .atnotes { min-width: 150px; max-width: 240px; }
+/* Dashboard ▸ Chấm công block */
+.atdash { margin-bottom: 14px; }
+.atdash__kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 0; }
+.atkpi { font: inherit; text-align: left; color: inherit; cursor: pointer; width: 100%; box-shadow: none; }
+.atkpi:hover { border-color: var(--wine); }
+.atkpi--warn { border-color: #F1DDB5; background: var(--warn-50); }
+.kpi--main.atkpi { color: #fff; }
+/* View 2 by shift: shift × day grid */
+.atgrid th, .atgrid td { vertical-align: top; }
+.tablecard .atgrid th, .tablecard .atgrid td { padding: 8px 6px; }
+.tablecard .atgrid th:first-child { padding-left: 14px; }
+.atgrid td { min-width: 50px; white-space: normal; border-left: 1px solid #F3EEEB; }
+.tablecard .atgrid th, .tablecard .atgrid td { padding-left: 5px; padding-right: 5px; }
+.atgrid__shift { min-width: 112px; background: #FAF7F5; position: sticky; left: 0; z-index: 1; }
+.atgrid tr.is-focus th, .atgrid tr.is-focus td { background: #FFF8EC; }
+.atchip { display: inline-block; border: 1px solid transparent; border-radius: 999px; padding: 2px 8px; margin: 0 4px 4px 0; font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1.5; cursor: pointer; white-space: nowrap; }
+.atchip--ok { background: var(--ok-50); color: var(--ok); border-color: #CBE6D6; }
+.atchip--warn { background: var(--warn-50); color: #8A5600; border-color: #F1DDB5; }
+.atchip--err { background: var(--err-50); color: var(--err); border-color: #F3CFCB; }
+.atchip:hover { border-color: currentColor; }
+.atbatches tfoot td { border-top: 2px solid var(--line); background: #FAF7F5; }
+@media (max-width: 720px) {
+  .card.tscroll:has(.atshifts) { overflow: visible; }
+  .atshifts thead { display: none; }
+  .atshifts, .atshifts tbody, .atshifts tfoot { display: block; width: 100%; }
+  .atshifts tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .atshifts td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; }
+  .atshifts td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); }
+  .atshifts td.c-store { grid-column: 1 / -1; }
+  .atshifts td.c-shift { grid-column: 1 / 3; align-self: center; }
+  .atshifts td.c-st { grid-column: 3; }
+  .atshifts tfoot td.c-shift, .atshifts tfoot td.c-st { display: none; }
+  .atshifts tfoot td { background: none !important; }
+  .atshifts tfoot tr { background: #FAF7F5; }
+}
+
+/* Phase 2 tables: header (and total row) stay in view while scrolling. The card scrolls inside the screen height,
+   because a sticky header only sticks within its nearest scrolling box (.tscroll scrolls sideways). */
+.card.tablecard:has(> .atsticky) { max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); overflow: auto; overscroll-behavior: contain; }
+.atsticky thead th { position: sticky; top: 0; z-index: 2; background: #FAF7F5; box-shadow: inset 0 -1px 0 var(--line); }
+.atsticky tfoot td { position: sticky; bottom: 0; z-index: 2; box-shadow: inset 0 1px 0 var(--line); }
+.atgrid thead th:first-child { left: 0; z-index: 3; }
+@media (max-width: 720px) {
+  .card.tablecard:has(> .atlines), .card.tablecard:has(> .atshifts) { max-height: none; overflow: visible; }
+  .atshifts tfoot td { position: static; box-shadow: none; }
+}
+
+/* ---------- Phase 2 revision (22/12): wide pages, quiet scrollbars, flow + decisions ---------- */
+/* timesheet / hours / payroll pages use more of the screen so tables fit without side-scrolling */
+
+/* scrollbars in table boxes stay hidden and appear only while scrolling */
+.tscroll, .tablecard { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .3s; }
+.tscroll.is-scrolling, .tablecard.is-scrolling { scrollbar-color: rgba(30,26,27,.3) transparent; }
+.tscroll::-webkit-scrollbar, .tablecard::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.tscroll::-webkit-scrollbar-track, .tablecard::-webkit-scrollbar-track, .tscroll::-webkit-scrollbar-corner, .tablecard::-webkit-scrollbar-corner { background: transparent; }
+.tscroll::-webkit-scrollbar-thumb, .tablecard::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.tscroll.is-scrolling::-webkit-scrollbar-thumb, .tablecard.is-scrolling::-webkit-scrollbar-thumb { background-color: rgba(30,26,27,.3); }
+
+/* flow stepper card */
+.atflow { padding: 14px 16px; margin-bottom: 14px; }
+.atsteps { list-style: none; margin: 0 0 12px; padding: 0; display: flex; gap: 0; }
+.atsteps li { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); position: relative; padding-right: 10px; }
+.atsteps li:not(:last-child)::after { content: ""; flex: 1 1 auto; height: 2px; background: var(--line); border-radius: 2px; min-width: 12px; }
+.atsteps li.is-done:not(:last-child)::after { background: var(--wine); opacity: .45; }
+.atsteps__dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: #F2EEEC; color: var(--muted); border: 1px solid var(--line); }
+.atsteps__t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atsteps li.is-done .atsteps__dot { background: var(--wine); border-color: var(--wine); color: #fff; }
+.atsteps li.is-now { color: var(--ink); font-weight: 600; }
+.atsteps li.is-now .atsteps__dot { background: #fff; border: 2px solid var(--wine); color: var(--wine); }
+.atsteps li.is-back .atsteps__dot { border-color: var(--err); color: var(--err); }
+.atflow__info { font-size: 13.5px; color: var(--ink-2); line-height: 1.5; padding-top: 10px; border-top: 1px solid var(--line); }
+.atflow__note { margin-top: 6px; color: #6E4200; }
+@media (max-width: 720px) {
+  .atsteps__t { display: none; }
+  .atsteps li.is-now .atsteps__t { display: inline; }
+  .atsteps li { flex: 0 1 auto; }
+  .atsteps li.is-now { flex: 1 1 auto; }
+}
+
+/* HRBP pre-check */
+.atcheck { padding: 14px 16px; margin-bottom: 14px; }
+.atcheck__h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 10px; }
+.atcheck__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0; padding: 0; }
+.atcheck__t { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #FBF9F8; }
+.atcheck__t b { display: block; font-size: 18px; line-height: 1.2; }
+.atcheck__t span { font-size: 12.5px; color: var(--muted); }
+.atcheck__t.is-warn { background: var(--warn-50); border-color: #F1DDB5; }
+.atcheck__t.is-warn b { color: #8A5300; }
+.atcheck__t.is-err { background: var(--err-50); border-color: #F3CFCB; }
+.atcheck__t.is-err b { color: var(--err); }
+
+/* per-line decision (store "Đúng / Sai", HRBP "Duyệt / Trả lại") */
+.atdec { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px; background: #fff; white-space: nowrap; }
+.atdec__b { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.atdec__b:hover { color: var(--ink); }
+.atdec__b--ok[aria-pressed="true"] { background: var(--ok-50); color: var(--ok); }
+.atdec__b--no[aria-pressed="true"] { background: var(--err); color: #fff; }
+.atdec--lg { display: flex; width: 100%; }
+.atdec--lg .atdec__b { flex: 1 1 0; padding: 9px 12px; font-size: 13.5px; }
+.atreason { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; max-width: 240px; text-align: left; border: 1px solid #F3CFCB; background: var(--err-50);
+  color: var(--err); font: inherit; font-size: 12.5px; line-height: 1.35; padding: 5px 9px; border-radius: 10px; cursor: pointer; }
+.atreason span { color: #7A1F18; }
+.atlines tr.is-picked td { background: #FFF6F5; }
+.atlines tr.is-picked td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.atlines.is-mode th:last-child { min-width: 170px; }
+
+/* reason sheet */
+.atrs__line { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #FBF9F8; font-size: 14px; }
+.atrs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.atrs__chips .chip[aria-pressed="true"] { background: var(--err-50); border-color: #F3CFCB; color: var(--err); }
+.atrs__clear { margin-right: auto; }
+
+/* bottom action bar for verify / decide */
+.atbar .sumbar__txt b { white-space: normal; }
+.atbar__no { color: var(--err); }
+.atbar__btns { display: flex; gap: 8px; flex: none; }
+@media (max-width: 720px) { .atbar__in { flex-wrap: wrap; } .atbar__btns { width: 100%; } .atbar__btns .btn { flex: 1 1 auto; } .atbar .sumbar__txt { font-size: 12.5px; } }
+.attool__legend { margin-left: auto; }
+.btn--err { background: var(--err); color: #fff; border-color: var(--err); }
+.btn--err:hover { filter: brightness(.94); }
+.atbar__hint { display: block; }
+.atbar__hint strong { color: var(--ink); font-weight: 600; }
+.atcheck__grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h)); }
+@media (max-width: 720px) {
+  .atlines tr.is-picked { background: #FFF6F5; }
+  .atlines tr.is-picked td { background: transparent; box-shadow: none !important; }
+  .atreason { max-width: none; }
+}
 
 /* ---- menu (assets/nav.js): top bar on wide screens, bottom bar on phones and tablets ---- */
 .topnav { display: none; }

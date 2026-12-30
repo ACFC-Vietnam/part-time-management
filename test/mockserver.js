@@ -8,9 +8,9 @@ let ARGS = null;
 async function argInfo(fn) {
   if (!ARGS) {
     ARGS = {};
-    const r = await db.query(`select p.proname, p.proargnames, array(select format_type(t, null) from unnest(p.proargtypes) t) types
+    const r = await db.query(`select p.proname, p.proargnames, p.provolatile, array(select format_type(t, null) from unnest(p.proargtypes) t) types
                                 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'pt\\_%'`);
-    r.rows.forEach(x => { ARGS[x.proname] = (x.proargnames || []).map((n, i) => ({ n, t: x.types[i] })); });
+    r.rows.forEach(x => { const a = (x.proargnames || []).map((n, i) => ({ n, t: x.types[i] })); a.readOnly = x.provolatile !== "v"; ARGS[x.proname] = a; });
   }
   return ARGS[fn];
 }
@@ -24,6 +24,7 @@ async function rpc(fn, args, uid) {
   const c = await db.connect();
   try {
     await c.query("begin");
+    if (info.readOnly) await c.query("set transaction read only");   // like PostgREST for STABLE / IMMUTABLE functions
     if (uid) { await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]); }
     else await c.query("set local role anon");
     const r = await c.query(`select public.${fn}(${parts.join(",")}) as r`, vals);

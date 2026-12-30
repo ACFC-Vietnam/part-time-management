@@ -28,7 +28,7 @@ async function sqlAs(user, sql) {
 }
 
 async function seed() {
-  await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox restart identity cascade; delete from auth.users; update public.settings set value = '2' where key = 'urgent_days'; update public.settings set value = '["Cashier","Project Team"]' where key = 'sp_positions';`);
+  await db.query(`truncate public.stores, public.people, public.profiles, public.responsibilities, public.events, public.tickets, public.ticket_log, public.inbox restart identity cascade; delete from auth.users; update public.settings set value = '2' where key = 'urgent_days'; update public.settings set value = '90' where key = 'max_hours_month'; update public.settings set value = '["Cashier","Project Team"]' where key = 'sp_positions';`);
   await db.query(`insert into public.stores (name, brand_code, brand_name, city, region, mall_code, login) values
     ('OWNDAYS SAIGON CENTER HCM','ODS','OWNDAYS','Hồ Chí Minh','South','SGCMAL','store-ods-sgc'),
     ('NIKE SAIGON CENTER HCM','NIK','NIKE','Hồ Chí Minh','South','SGCMAL','store-nik-sgc'),
@@ -288,7 +288,7 @@ async function seed() {
   }
 
   console.log("• caps (0011): 15 days per ticket, hours per month");
-  r = await as("st_ods", "pt_meta"); ok(r.maxDays === 15 && Number(r.maxHoursMonth) === 94, "meta has both caps", { d: r.maxDays, h: r.maxHoursMonth });
+  r = await as("st_ods", "pt_meta"); ok(r.maxDays === 15 && Number(r.maxHoursMonth) === 90, "meta has both caps", { d: r.maxDays, h: r.maxHoursMonth });
   const many = n => { const o = {}; for (let i = 0; i < n; i++) o[D(20 + i)] = 1; return o; };
   r = await as("st_ods", "pt_submit", [{ ...base, days: many(16) }]); ok(!r.ok && r.error === "Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu.", "16 days refused, exact message", r);
   r = await as("st_ods", "pt_submit", [{ ...base, days: many(15) }]); ok(r.ok && r.days === 15, "15 days accepted", r); const t15 = r.id;
@@ -301,11 +301,11 @@ async function seed() {
   // 09:00–17:00 = 8 h: two days fit in 20 h, the third would make 24 h
   const m0 = D(20).slice(0, 7), sameMonth = Object.keys(many(15)).filter(d => d.slice(0, 7) === m0).slice(0, 3);
   r = await as("ta1", "pt_ta_save", [t15, "800104", sameMonth, []]);
-  ok(r.ok && r.added.length === 2 && /Vượt 20 giờ\/tháng/.test(r.fails[sameMonth[2]] || "") && /còn 4 giờ/.test(r.fails[sameMonth[2]] || ""), "3rd 8-h day in a month refused at 20 h", r);
+  ok(r.ok && r.added.length === 2 && /Vượt 20 giờ quy đổi\/tháng/.test(r.fails[sameMonth[2]] || "") && /còn 4 giờ/.test(r.fails[sameMonth[2]] || ""), "3rd 8-h day in a month refused at 20 h", r);
   ok(Number(r.hours[m0]) === 16 && Number(r.maxHoursMonth) === 20, "save returns hours used", r.hours);
   r = await as("ta1", "pt_ta_candidates"); ok(r.ok && Number(r.hours["800104"][m0]) === 16 && Number(r.maxHoursMonth) === 20, "candidates carry hours per month", r.hours && r.hours["800104"]);
   r = await as("ta1", "pt_ta_save", [t15, "800104", [sameMonth[2]], [sameMonth[0]]]); ok(r.ok && r.added.length === 1 && r.removed.length === 1, "releasing a day frees its hours", r);
-  r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 94]); ok(r.ok, "cap back to 94");
+  r = await as("admin", "pt_admin_setting_save", ["max_hours_month", 90]); ok(r.ok, "cap back to 90");
   await as("hrbp", "pt_cancel", [t15, "test cleanup"]);
 
   console.log("• assign many / person view (0013)");
@@ -320,7 +320,7 @@ async function seed() {
   ok(rb && /Trùng ca/.test(rb.fails[D(40)] || ""), "overlap between two selected requests refused", rb);
   ok(rn && /phạm vi/.test(rn.error || ""), "request outside the TA's scope refused, others kept", rn);
   r = await as("ta1", "pt_ta_person", ["800102"]);
-  ok(r.ok && r.busy.filter(b => b.date >= D(40)).length === 3 && Number(r.hours[D(40).slice(0, 7)]) >= 8 && Number(r.maxHoursMonth) === 94, "person view: busy shifts + hours", r.busy && r.busy.length);
+  ok(r.ok && r.busy.filter(b => b.date >= D(40)).length === 3 && Number(r.hours[D(40).slice(0, 7)]) >= 8 && Number(r.maxHoursMonth) === 90, "person view: busy shifts + hours", r.busy && r.busy.length);
   r = await as("st_ods", "pt_ta_person", ["800102"]); ok(!r.ok, "requesters can't read person view");
   for (const t of [tA, tB, tN]) await as("hrbp", "pt_cancel", [t, "test cleanup"]);
 

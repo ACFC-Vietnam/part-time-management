@@ -4,7 +4,9 @@
   const CFG = window.PTR_CONFIG || {};
   const DEMO = false;
   const app = document.getElementById("app");
-  const KEY_SESSION = "ptr.session3", KEY_LAST = "ptr.lastStore", KEY_LAST_NAME = "ptr.lastName", KEY_META = "ptr.meta1";
+  // STORAGE_PREFIX (config.js) keeps a second copy of the site on the same domain (/staging/) from reading the live site's session.
+  const SP = CFG.STORAGE_PREFIX || "";
+  const KEY_SESSION = SP + "ptr.session3", KEY_LAST = SP + "ptr.lastStore", KEY_LAST_NAME = SP + "ptr.lastName", KEY_META = SP + "ptr.meta1";
 
   // ---------------------------------------------------------------- helpers
   const pad = n => String(n).padStart(2, "0");
@@ -74,6 +76,11 @@
     m.classList.toggle("modal--wide", !!wide); m.hidden = false; document.body.style.overflow = "hidden";
     return document.getElementById("modalBody");
   }
+  // scrollbars on table boxes show only while scrolling (style.css .tscroll / .is-scrolling)
+  document.addEventListener("scroll", e => {
+    const t = e.target; if (!t || !t.classList || !(t.classList.contains("tscroll") || t.classList.contains("tablecard"))) return;
+    t.classList.add("is-scrolling"); clearTimeout(t._sbT); t._sbT = setTimeout(() => t.classList.remove("is-scrolling"), 900);
+  }, true);
   function closeModal() { document.getElementById("modal").hidden = true; document.body.style.overflow = ""; }
   document.getElementById("modal").addEventListener("click", e => { if (e.target.hasAttribute("data-close")) closeModal(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.getElementById("modal").hidden) closeModal(); });
@@ -291,7 +298,7 @@
   const isSP = () => state.draft && state.draft.type === "sale_project";
   const scopeOf = () => isSP() ? "sale_project" : isAudit() ? "audit" : isDept() ? "marketing" : "store";
   const reasonsFor = scope => (state.meta.reasons || []).filter(r => r.scope === "all" || r.scope === (scope || scopeOf()));
-  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
+  const ROLE_LABEL = { admin: "Admin", manager: "Manager", hrbp: "HRBP", ta_lead: "TA Lead", ta: "TA", cb_lead: "C&B Lead", cb: "C&B", store: "Cửa hàng", audit: "Finance / Audit", dept: "Bộ phận", project: "Sale Project · Project Team" };
   const hasRole = (...r) => r.indexOf(sess().role) >= 0;
   const STATE_LABEL = { pending: "Chờ HRBP duyệt", approved: "Đã duyệt", rejected: "Từ chối", cancelled: "Đã hủy", expired: "Hết hạn" };
   // virtual brands for TA assignment: which request types a row covers (the split of Sale Project by position is in private.ticket_group, 0027)
@@ -446,15 +453,17 @@
   // ---------------------------------------------------------------- MAIN
   function renderMain() {
     const s = sess();
+    const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("storeChip").hidden = false; document.body.classList.add("is-auth");
     if (!isRequester()) { renderHR(); return; }
     document.getElementById("chipBrand").textContent = isDept() ? "Marketing · " + (s.code || "MKT") : isAudit() ? "Finance / Audit" : isProject() ? "Project Team" : s.brand + " · " + s.city;
     document.getElementById("chipStore").textContent = s.role === "store" ? s.store : s.name;
     if (!state.draft) state.draft = newDraft();
-    if (["new", "list", "inbox", "notif"].indexOf(state.tab) < 0) state.tab = "new";
+    if (["new", "list", "att", "inbox", "notif"].indexOf(state.tab) < 0) state.tab = "new";
     app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
     drawNav();
-    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view")); else if (state.tab === "notif") window.PTR_NOTIF.page(document.getElementById("view")); else renderList();
+    if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view")); else if (state.tab === "notif") window.PTR_NOTIF.page(document.getElementById("view"));
+    else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
   }
 
   // ---------------------------------------------------------------- NEW REQUEST
@@ -1068,6 +1077,11 @@
   const ADMIN_SECS = [["users", "Tài khoản"], ["resp", "Ai phụ trách gì"], ["mkt", "Nhóm Marketing"], ["reasons", "Lý do"], ["settings", "Cài đặt"], ["sync", "Đồng bộ"]];
   function hrTabs() {
     const t = [["inbox", "Việc cần làm"]];
+    if (hasRole("cb_lead", "cb")) {                                   // Phase 2: C&B only works on timesheets + payroll
+      t.push(["att", "Chấm công"], ["people", "Tổng hợp giờ"], ["payroll", "Bảng lương"]);
+      if (hasRole("cb_lead")) t.push(["attadmin", "Cài đặt lương"]);
+      return t;
+    }
     if (hasRole("hrbp", "manager", "admin")) t.push(["approve", "Duyệt yêu cầu"]);
     if (hasRole("ta", "ta_lead", "manager", "admin")) t.push(["shifts", "Ca cần xếp"]);
     if (hasRole("hrbp")) t.push(["shifts", "Ca & người đã xếp"]);
@@ -1075,13 +1089,18 @@
     if (hasRole("admin")) t.push(["new", "Tạo yêu cầu"]);
     if (hasRole("hrbp", "admin")) t.push(["backdate", "Nhập bù"]);
     if (hasRole("hrbp", "manager", "admin")) t.push(["sp", "Sale Project"]);
+    // Phase 2 (chấm công)
+    t.push(["att", hasRole("ta") ? "Chấm công" : "Bảng chấm công"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["people", "Tổng hợp giờ"]);
+    if (hasRole("admin", "manager", "hrbp")) t.push(["payroll", "Bảng lương"]);
+    if (hasRole("admin", "manager", "hrbp", "ta_lead")) t.push(["attadmin", "Cài đặt lương"]);
     t.push(["dash", "Dashboard"]);
     if (hasRole("admin")) ADMIN_SECS.forEach(s => t.push(["admin:" + s[0], s[1]]));
     return t;
   }
   // the first screen after sign-in is the role's own queue, not the notification list
   const homeTab = tabs => (["approve", "shifts", "att"].map(k => tabs.find(t => t[0] === k)).find(Boolean) || tabs[0])[0];
-  const REQ_TABS = [["new", "Tạo yêu cầu"], ["list", "Yêu cầu đã gửi"], ["inbox", "Việc cần làm"]];
+  const REQ_TABS = [["new", "Tạo yêu cầu"], ["list", "Yêu cầu đã gửi"], ["att", "Bảng công"], ["inbox", "Việc cần làm"]];
 
   // menu (assets/nav.js): top bar on wide screens, bottom bar on phones, tabs under the header inside a group
   function drawNav() {
@@ -1103,6 +1122,7 @@
 
   function renderHR() {
     const s = sess();
+    const atb = document.getElementById("atbar"); if (atb) atb.remove();
     document.getElementById("chipBrand").textContent = (ROLE_LABEL[s.role] || s.role) + (s.region ? " · " + s.region : "");
     document.getElementById("chipStore").textContent = s.name;
     const tabs = hrTabs();
@@ -1121,6 +1141,7 @@
     else if (k === "backdate") renderBackdate(view);
     else if (k === "admin") renderAdmin(view);
     else if (k === "sp") renderSPPage(view);
+    else if (["att", "people", "payroll", "attadmin"].indexOf(k) >= 0) window.PTR_ATT.render(k, view);
     else if (!state.ta.shifts && !state.ta.loading) loadTA(); else drawTA();
   }
 
@@ -1257,6 +1278,7 @@
   function goNotif() { if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
   // what a notification leads to; "page" = it leaves the current page
   function openNotice(it) {
+    if (it.batch) { window.PTR_ATT.openBatch(it.batch); return "page"; }
     if (it.action === "reset_request" && hasRole("admin")) { goHR("admin:users"); return "page"; }
     if (it.ticket) (async () => {
       if (isRequester()) { if (!state.list) await loadList(); const r = state.list && state.list.requests.find(x => x.id === it.ticket); if (r) openDetail(state.list, r.row); }
@@ -1300,7 +1322,7 @@
     const [a, b] = await Promise.all([api("ta_shifts"), T.cands ? Promise.resolve({ ok: true, candidates: T.cands, hours: T.hours, maxHoursMonth: T.maxH }) : api("ta_candidates")]);
     T.loading = false;
     if (a.ok) { T.shifts = a.shifts; T.today = a.today; T.from = a.from; } else if (!a.relogin) toast(a.error, true);
-    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 94); } else if (!b.relogin) toast(b.error, true);
+    if (b.ok) { T.cands = b.candidates; T.hours = b.hours || {}; T.maxH = Number(b.maxHoursMonth || state.meta.maxHoursMonth || 90); } else if (!b.relogin) toast(b.error, true);
     if (state.session && !silent) drawTA();
   }
 
@@ -1395,13 +1417,13 @@
     if (b) return `Trùng ca ${b.start}–${b.end} ${dm(b.date)} tại ${b.store}`;
     const c = chosen.find(o => o.key !== slot.key && overlaps(o, slot));
     if (c) return `Trùng với ca đã chọn ${c.start}–${c.end} ${dm(c.date)} tại ${c.store}`;
-    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 94;
+    const mo = slot.date.slice(0, 7), cap = Number(info.maxHoursMonth) || T.maxH || 90;
     const used = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.key !== slot.key && o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0);
     if (used + slot.hrs > cap + 1e-9) return `Vượt ${fmtN(cap, 1)} giờ ${monLabel(mo)} (còn ${fmtN(Math.max(0, cap - used), 1)} giờ, ca này ${fmtN(slot.hrs, 1)} giờ)`;
     return "";
   }
   function hoursBarsHTML(info, chosen, months) {
-    const cap = Number(info.maxHoursMonth) || 94;
+    const cap = Number(info.maxHoursMonth) || 90;
     return `<div class="hoursrow">${months.map(mo => { const p = Number((info.hours || {})[mo] || 0) + chosen.filter(o => o.date.slice(0, 7) === mo).reduce((a, o) => a + o.hrs, 0), left = Math.max(0, cap - p);
       return `<div class="hourscell${left < 4 ? " is-low" : ""}"><div class="hourscell__top"><b>${monLabel(mo)}</b><span>${fmtN(p, 1)}/${fmtN(cap, 1)}h · còn <b>${fmtN(left, 1)}h</b></span></div>
         <div class="progress"><div class="progress__ok" style="width:${Math.min(100, p / cap * 100)}%"></div></div></div>`; }).join("")}</div>`;
@@ -1414,7 +1436,7 @@
   }
   // candidates, best first: hours left in the months that matter, then same city
   function candListHTML2(q, months, hrs, city) {
-    const T = state.ta, t = normTxt(q), cap = T.maxH || 94;
+    const T = state.ta, t = normTxt(q), cap = T.maxH || 90;
     if (!T.cands) return `<div class="hint" style="padding:12px">Đang tải danh sách part-timer…</div>`;
     const rows = T.cands.filter(c => !t || normTxt([c.name, c.phone, c.msnv].join(" ")).indexOf(t) >= 0 || (c.phone || "").indexOf(q.replace(/\D/g, "") || "~") >= 0)
       .map(c => { const left = months.map(mo => ({ mo, left: Math.max(0, cap - Number(((T.hours || {})[c.msnv] || {})[mo] || 0)) }));
@@ -1466,7 +1488,7 @@
     const draw = () => {
       const picked = slots.filter(s => on.has(s.key)), months = [...new Set(slots.map(s => s.date.slice(0, 7)))].sort();
       const body = openModal(`<h2 class="modal__title" id="modalTitle">Xếp ${esc(info.name)}</h2>
-        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ/tháng, tính mọi cửa hàng</div>
+        <div class="hint" style="margin-bottom:8px">MSNV ${esc(info.msnv)} · tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ quy đổi/tháng (đêm, lễ nhân hệ số), tính mọi cửa hàng</div>
         ${hoursBarsHTML(info, picked, months)}
         ${result ? assignResultHTML(result) : ""}
         <h3 class="subhead">Ca sẽ xếp <span class="hint">(${picked.length}/${slots.length})</span></h3>
@@ -1517,7 +1539,7 @@
       const mine = info.busy.filter(b => b.date >= T.today);
       body = `<div class="personcard"><div><div class="personrow__name">${esc(info.name)}</div><div class="hint">MSNV ${esc(info.msnv)}${info.active ? "" : ' · <span class="reqmark">không còn trong danh sách đã xác nhận</span>'}</div></div>
           <button type="button" class="btn btn--ghost btn--sm" id="pmChange">Đổi người</button></div>
-        <div class="hint" style="margin:10px 0 4px"><b>Giờ đã xếp / tháng</b> (tối đa ${fmtN(Number(info.maxHoursMonth) || 94, 1)} giờ, tính mọi cửa hàng)</div>
+        <div class="hint" style="margin:10px 0 4px"><b>Giờ đã xếp / tháng</b> (tối đa ${fmtN(Number(info.maxHoursMonth) || 90, 1)} giờ, tính mọi cửa hàng)</div>
         ${hoursBarsHTML(info, picked, [...new Set(months.concat(picked.map(s => s.date.slice(0, 7))))].sort())}
         <details class="peoplebox"><summary class="subhead">Ca đang làm <span class="hint">(${mine.length} từ hôm nay)</span></summary>
           ${mine.length ? `<div class="datelist">${mine.map(b => `<span class="datepill" title="${esc(b.store)}">${dowDm(b.date)} ${b.start}–${b.end}</span>`).join("")}</div>` : `<p class="hint">Chưa có ca nào.</p>`}</details>
@@ -1591,7 +1613,7 @@
     let person = pickMsnv ? (T.cands || []).find(c => c.msnv === pickMsnv) || (people[pickMsnv] ? { msnv: pickMsnv, name: people[pickMsnv].name, notInDb: true } : null) : null;
     let q = "", model = null, res = lastResult || null, saving = false;
     // ---- monthly hours cap (Admin ▸ Cài đặt ▸ max_hours_month), counted over every ticket the person works on
-    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 94;
+    const cap = T.maxH || Number(state.meta.maxHoursMonth) || 90;
     const hs = hoursSplit(x.start + "-" + x.end), hrs = Math.round((hs.day + hs.night) * 10) / 10;
     const mLabel = mo => "T" + Number(mo.slice(5, 7)) + "/" + mo.slice(2, 4);
     const usedOf = (msnv, mo) => Number(((T.hours || {})[msnv] || {})[mo] || 0);
@@ -1862,6 +1884,7 @@
         <div><h1 class="page-title">Dashboard</h1><p class="page-sub" style="margin:0">Yêu cầu đã duyệt${hasRole("ta", "ta_lead") ? " trong phạm vi nhóm" : ""} · cập nhật ${esc(d.generated)}${d.pending ? ` · <b>${d.pending}</b> yêu cầu đang chờ HRBP duyệt (chưa tính)` : ""}</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="dReload">${D.loading ? SPIN : "↻"} Làm mới</button>
       </div>
+      ${window.PTR_ATT ? `<div id="dAtt"></div>` : ""}
       <div class="dfilters">
         <select class="select" id="dPreset" aria-label="Thời gian">${PRESETS.map(p => `<option value="${p[0]}" ${p[0] === D.preset ? "selected" : ""}>${p[1]}</option>`).join("")}</select>
         <input class="input" type="date" id="dFrom" value="${D.from}" aria-label="Từ ngày" ${D.preset === "custom" ? "" : "disabled"}>
@@ -1902,9 +1925,10 @@
         Giờ ngày 06:00–22:00, giờ đêm 22:00–06:00 (ca 18:00–24:00 = 4 h ngày + 2 h đêm). <b>Ca đêm</b> = ca có ít nhất 1 giờ đêm. Ca không giờ cố định (00:00–00:00) tính 0 giờ.
         <b>% gấp</b> = lượt có ngày làm trong vòng ${state.meta.urgentDays || 2} ngày kể từ lúc gửi. Audit pool hiển thị “AUDIT POOL &lt;tỉnh&gt;”.
         <b>PT ở cửa hàng còn tuyển FT</b> = số ca yêu cầu trong bộ lọc mà cửa hàng (hoặc pool) hiện còn vị trí full-time trạng thái Processing ÷ tổng ca yêu cầu; số FT là tổng hiện tại, không theo bộ lọc${d.ftSynced ? ` (đồng bộ ${esc(d.ftSynced)})` : ""}.
-        Lọc thời gian theo ngày làm. Giờ thực tế (chấm công) và bảng lương sẽ có ở giai đoạn tháng 2/2027.</p>`;
+        Lọc thời gian theo ngày làm. Giờ thực tế (chấm công) xem ở khối <b>Chấm công</b> phía trên và tab Chấm công.</p>`;
     const re = () => drawDash(container);
-    el.querySelector("#dReload").addEventListener("click", () => { D.data = null; loadDash(container); });
+    if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"));
+    el.querySelector("#dReload").addEventListener("click", () => { D.data = null; if (window.PTR_ATT && window.PTR_ATT.dashCard) window.PTR_ATT.dashCard(el.querySelector("#dAtt"), true); loadDash(container); });
     el.querySelector("#dPreset").addEventListener("change", e => { D.preset = e.target.value; re(); });
     el.querySelector("#dFrom").addEventListener("change", e => { D.from = e.target.value; if (D.to && D.from > D.to) D.to = D.from; re(); });
     el.querySelector("#dTo").addEventListener("change", e => { D.to = e.target.value; re(); });
@@ -1965,7 +1989,7 @@
     el.innerHTML = `
       <div id="rsBox" hidden></div>
       <div class="toolbar">
-        <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
+        <select class="select" id="uRole"><option value="">Mọi vai trò</option>${["admin", "manager", "hrbp", "ta_lead", "ta", "cb_lead", "cb", "requester"].map(r => `<option value="${r}" ${A.roleF === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select>
         <button class="btn btn--primary btn--sm" type="button" id="uNew">+ Thêm tài khoản</button>
         <button class="btn btn--ghost btn--sm" type="button" id="uBulk">Nhập nhiều tài khoản</button>
         <button class="btn btn--ghost btn--sm" type="button" id="uStores">Tạo tài khoản + PIN cho cửa hàng chưa có</button>
@@ -1984,7 +2008,7 @@
         <h2 class="modal__title" id="modalTitle">${isNew ? "Thêm tài khoản" : "Sửa " + esc(p.username)}</h2>
         ${isNew ? `<label class="field"><span class="field__label" id="fULabel">Email công ty</span><input class="input" id="fU" autocapitalize="none" spellcheck="false" placeholder="ten.ho@acfc.com.vn"></label>` : ""}
         <label class="field"><span class="field__label">Tên hiển thị</span><input class="input" id="fN" value="${esc(p.name || "")}"></label>
-        <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        <label class="field"><span class="field__label">Vai trò</span><select class="select" id="fR">${["admin", "manager", "hrbp", "ta_lead", "ta", "cb_lead", "cb", "requester"].map(r => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "requester" ? "Người yêu cầu" : ROLE_LABEL[r]}</option>`).join("")}</select></label>
         <div id="fReq"><label class="field"><span class="field__label">Loại người yêu cầu</span><select class="select" id="fK">${[["store", "Cửa hàng"], ["audit", "Finance / Audit"], ["marketing", "Marketing"], ["project", "Sale Project · Project Team"]].map(k => `<option value="${k[0]}" ${p.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select></label>
           <label class="field" id="fSw"><span class="field__label">Cửa hàng</span><select class="select" id="fS"><option value="">—</option>${state.meta.stores.map(s => `<option ${p.store === s[2] ? "selected" : ""}>${esc(s[2])}</option>`).join("")}</select></label>
           <label class="field" id="fDw"><span class="field__label">Nhóm Marketing <span class="en">· quyết định brand được yêu cầu</span></span><select class="select" id="fD">${mktOpts(p.dept)}</select></label></div>
@@ -2079,6 +2103,7 @@
   // ---- Bulk import of personal accounts (paste from Google Sheets: tab-separated)
   // Columns: Email | Họ tên | Vai trò | Miền | Email TA Lead | Phụ trách (brand codes; * = all; OFFICE, STORE; AUDIT, MKT, SPJ)
   const ROLE_ALIASES = { "admin": "admin", "manager": "manager", "quản lý": "manager", "hrbp": "hrbp", "ta lead": "ta_lead", "ta_lead": "ta_lead", "talead": "ta_lead", "lead": "ta_lead",
+    "c&b lead": "cb_lead", "cb lead": "cb_lead", "cb_lead": "cb_lead", "c&b": "cb", "cb": "cb",
     "ta": "ta", "audit": "audit", "finance": "audit", "finance/audit": "audit", "finance / audit": "audit",
     "project": "project", "project team": "project", "sale project": "project", "sp": "project" };
   const TYPE_TOKENS = { AUDIT: "audit", MKT: "marketing", MARKETING: "marketing", SPJ: "sale_project", "SALE PROJECT": "sale_project", SALEPROJECT: "sale_project" };
@@ -2096,7 +2121,7 @@
       if (!m) r.errors.push("email không hợp lệ"); else if (domains.indexOf(m[1]) < 0) r.errors.push("không phải email công ty");
       if (!r.name) r.errors.push("thiếu họ tên");
       const role = ROLE_ALIASES[normTxt(r.roleRaw)] || ROLE_ALIASES[r.roleRaw.toLowerCase()];
-      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, Audit, Project Team)");
+      if (!role) r.errors.push("vai trò không rõ (TA, TA Lead, HRBP, Manager, Admin, C&B, C&B Lead, Audit, Project Team)");
       r.role = role === "audit" || role === "project" ? "requester" : role; r.kind = role === "audit" || role === "project" ? role : null;
       const rg = normTxt(r.regionRaw);
       r.region = /^(north|bac|mien bac|mb)$/.test(rg) ? "North" : /^(south|nam|mien nam|mn)$/.test(rg) ? "South" : "";
@@ -2379,7 +2404,7 @@ const REGIONS = ["South", "North"];
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
-    max_hours_month: "Số giờ tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 94)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
+    max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ nhân hệ số)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Email hỗ trợ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
     login_domains: "Tên miền email công ty được phép đăng nhập, vd. [\"acfc.com.vn\"] (JSON)"
@@ -2414,6 +2439,10 @@ const REGIONS = ["South", "North"];
     }));
   }
 
+  // ---------------------------------------------------------------- toolkit for assets/att.js (Phase 2)
+  window.PTR_UI = { api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
+    go: tab => { if (isRequester()) { state.tab = tab; renderMain(); } else { state.taTab = tab; renderHR(); } } };
+
   // ---------------------------------------------------------------- boot
   document.getElementById("logoutBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; logout(false); });
   window.PTR_NAV.help = html => openModal(html);
@@ -2428,11 +2457,13 @@ const REGIONS = ["South", "North"];
       if (isRequester() && state.tab === "inbox") renderInbox(document.getElementById("view"));
     } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.session) pollCounts(); });
+  // the tab bar is redrawn on every tab change: keep its horizontal scroll, and only nudge it if the selected tab is hidden
   (async function boot() {
     if (!CFG.SUPABASE_URL && !window.PTR_SUPABASE_MOCK) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚙</div><div>Chưa cấu hình máy chủ (config.js ▸ SUPABASE_URL / SUPABASE_KEY).</div></div>`; return;
     }
-    const meta = await api("meta");
+    // never spin forever: after 20 s show "Thử lại" (a stuck sign-in refresh, a blocked script, a slow network)
+    const meta = await Promise.race([api("meta"), new Promise(ok => setTimeout(() => ok({ ok: false, error: "Không kết nối được máy chủ sau 20 giây. Kiểm tra mạng, đóng các tab khác của trang này rồi thử lại." }), 20000))]);
     if (!meta.ok) {
       app.innerHTML = `<div class="card empty"><div class="empty__icon">⚠</div><div>${esc(meta.error || "Không tải được dữ liệu.")}</div>
         <button class="btn btn--primary" type="button" onclick="location.reload()" style="margin-top:14px">Thử lại</button></div>`;

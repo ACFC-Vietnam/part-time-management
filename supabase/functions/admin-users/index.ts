@@ -5,7 +5,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const DOMAIN = Deno.env.get("PTR_LOGIN_DOMAIN") ?? "pt.acfc.internal";
-const ROLES = ["admin", "manager", "hrbp", "ta_lead", "ta", "requester"];
+const ROLES = ["admin", "manager", "hrbp", "ta_lead", "ta", "cb_lead", "cb", "requester"];
 const KINDS = ["store", "audit", "marketing", "project"];
 const cors = {
   "Access-Control-Allow-Origin": "*",
