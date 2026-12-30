@@ -285,7 +285,9 @@
   const isAudit = () => sess().role === "audit";                // audit pool: chọn nhiều cửa hàng
   const isDept = () => sess().role === "dept";                  // Marketing: chọn 1 cửa hàng
   const isProject = () => sess().role === "project";            // Operations Project Team: Sale Project do HR tạo
-  const pickStores = () => isAudit() || isDept();
+  const isAdmin = () => sess().role === "admin";                // Admin: gửi yêu cầu thay cho bất kỳ cửa hàng nào
+  const pickOne = () => isDept() || isAdmin();                  // chọn đúng 1 cửa hàng
+  const pickStores = () => isAudit() || pickOne();
   const isSP = () => state.draft && state.draft.type === "sale_project";
   const scopeOf = () => isSP() ? "sale_project" : isAudit() ? "audit" : isDept() ? "marketing" : "store";
   const reasonsFor = scope => (state.meta.reasons || []).filter(r => r.scope === "all" || r.scope === (scope || scopeOf()));
@@ -472,7 +474,7 @@
       <div class="picked" id="picked"></div>
       <div class="pickbar">
         <input class="input" id="storeSearch" type="search" placeholder="Tìm cửa hàng / thương hiệu / TTTM…" autocomplete="off">
-        ${isDept() ? `<select class="select" id="storeBrand"><option value="">Tất cả brand</option>${brands.map(b => `<option>${esc(b)}</option>`).join("")}</select>` : ""}
+        ${pickOne() ? `<select class="select" id="storeBrand"><option value="">Tất cả brand</option>${brands.map(b => `<option>${esc(b)}</option>`).join("")}</select>` : ""}
         <select class="select" id="storeCity"><option value="">Tất cả tỉnh / thành</option>${cities.map(c => `<option>${esc(c)}</option>`).join("")}</select>
       </div>
       <div class="storelist" id="storeList" role="listbox" aria-multiselectable="${isAudit()}"></div>`;
@@ -510,6 +512,7 @@
       <p class="page-sub">${proj ? "Chọn <b>Sale Project</b> do HR tạo, <b>vị trí</b>, ca làm và số người cho từng ngày (trong thời gian Sale Project)."
         : isAudit() ? "Chọn nhóm cửa hàng <b>cùng miền</b>, ca làm và <b>số người cho cả nhóm</b> mỗi ngày (người được xếp có thể chấm công ở bất kỳ cửa hàng nào trong nhóm)."
         : isDept() ? `Mỗi yêu cầu là 1 cửa hàng · 1 ca · vị trí <b>Event Staff</b>.${groupBrands().length ? ` Nhóm của bạn: <b>${esc(groupBrands().join(", "))}</b>.` : ""}`
+        : isAdmin() ? "Gửi thay cho <b>1 cửa hàng bất kỳ</b>. Cửa hàng sẽ thấy yêu cầu này và nhận thông báo. Mỗi yêu cầu là <b>1 ca làm</b> với số người cần cho từng ngày."
         : "Mỗi yêu cầu là <b>1 ca làm</b> với số người cần cho từng ngày."} Yêu cầu sẽ được <b>HRBP duyệt</b> trước khi chuyển cho TA.</p>
       <div class="newreq">
         <div class="card">
@@ -632,7 +635,7 @@
   }
 
   function initStorePicker(onChange) {
-    const d = state.draft, single = isDept(), max = single ? 1 : (state.meta.maxAuditStores || 30);
+    const d = state.draft, single = pickOne(), max = single ? 1 : (state.meta.maxAuditStores || 30);
     const list = document.getElementById("storeList"), q = document.getElementById("storeSearch"), city = document.getElementById("storeCity"), brand = document.getElementById("storeBrand");
     const norm = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
     const regionOf = name => { const s = state.meta.stores.find(x => x[2] === name); return s ? s[3] : ""; };
@@ -741,11 +744,11 @@
       const payload = { type: d.type === "sale_project" ? "sale_project" : null, eventId: d.eventId, start: d.start, end: d.end, reason: d.reason, note: d.note,
         urgentReason: d.urgentReason, days: d.days };
       if (audit) payload.stores = d.stores.slice();
-      if (isDept()) payload.store = d.stores[0];
+      if (pickOne()) payload.store = d.stores[0];
       if (isProject()) payload.position = d.position;
       const res = await api("submit", { payload });
       if (!res.ok) { busy(ev2.currentTarget, false); const e = body.querySelector("#submitErr"); e.textContent = res.error; e.hidden = false; return; }
-      closeModal(); showSuccess(res, d); state.draft = newDraft(); loadList(); pollCounts();
+      closeModal(); showSuccess(res, d); state.draft = newDraft(); if (isRequester()) loadList(); else state.hr = null; pollCounts();
     });
   }
 
@@ -758,15 +761,15 @@
         <p class="hint" style="margin:4px 0 0">Lý do: ${esc(d.reason)}</p>
         <div><div class="success__code">${esc(res.code)}</div></div>
         ${res.urgentDays && res.urgentDays.length ? `<div class="notice notice--urgent" style="text-align:left;margin-bottom:8px"><span class="notice__icon">⚠</span><div>${res.urgentDays.length} ngày gấp đã được đánh dấu ưu tiên cho HRBP và TA.</div></div>` : ""}
-        <div class="notice notice--ok" style="text-align:left"><span class="notice__icon">✓</span><div>Yêu cầu đang <b>chờ HRBP duyệt</b>. Khi được duyệt hoặc từ chối, bạn sẽ thấy thông báo ở chuông 🔔 và tab “Việc cần làm”.</div></div>
+        <div class="notice notice--ok" style="text-align:left"><span class="notice__icon">✓</span><div>Yêu cầu đang <b>chờ HRBP duyệt</b>. Khi được duyệt hoặc từ chối, bạn sẽ thấy thông báo ở chuông 🔔.</div></div>
         <div class="success__actions">
           <button class="btn btn--primary" type="button" id="again">Tạo yêu cầu khác</button>
           <button class="btn btn--ghost" type="button" id="toList">Xem yêu cầu đã gửi</button>
         </div>
       </div>`;
     document.getElementById("sumbar") && document.getElementById("sumbar").remove();
-    document.getElementById("again").addEventListener("click", () => { state.tab = "new"; renderMain(); });
-    document.getElementById("toList").addEventListener("click", () => { state.tab = "list"; renderMain(); });
+    document.getElementById("again").addEventListener("click", () => (isRequester() ? (state.tab = "new", renderMain()) : goHR("new")));
+    document.getElementById("toList").addEventListener("click", () => (isRequester() ? (state.tab = "list", renderMain()) : goHR("requests")));
   }
 
   // ---------------------------------------------------------------- LIST (requester) — also reused by the HR "Yêu cầu" views
@@ -1069,6 +1072,7 @@
     if (hasRole("ta", "ta_lead", "manager", "admin")) t.push(["shifts", "Ca cần xếp"]);
     if (hasRole("hrbp")) t.push(["shifts", "Ca & người đã xếp"]);
     t.push(["requests", "Tất cả yêu cầu"]);
+    if (hasRole("admin")) t.push(["new", "Tạo yêu cầu"]);
     if (hasRole("hrbp", "admin")) t.push(["backdate", "Nhập bù"]);
     if (hasRole("hrbp", "manager", "admin")) t.push(["sp", "Sale Project"]);
     t.push(["dash", "Dashboard"]);
@@ -1113,6 +1117,7 @@
     else if (k === "notif") window.PTR_NOTIF.page(view);
     else if (k === "approve") renderHRRequests(view, "pending");
     else if (k === "requests") renderHRRequests(view, "all");
+    else if (k === "new") { if (!state.draft) state.draft = newDraft(); renderNew(); }
     else if (k === "backdate") renderBackdate(view);
     else if (k === "admin") renderAdmin(view);
     else if (k === "sp") renderSPPage(view);
