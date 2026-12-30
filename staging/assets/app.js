@@ -1119,6 +1119,7 @@
       go: goHR });
   }
   function goHR(k) {
+    if (!leaveOK()) return;
     if (k.indexOf("admin:") === 0) { state.admin = Object.assign({ sec: "users", roleF: "", data: null }, state.admin, { sec: k.slice(6) }); k = "admin"; }
     state.taTab = k; renderHR();
   }
@@ -1279,7 +1280,7 @@
     view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => goHR(b.dataset.go)));
     if (mine && mine.length) N.wire(view);
   }
-  function goNotif() { if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
+  function goNotif() { if (!leaveOK()) return; if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
   // what a notification leads to; "page" = it leaves the current page
   function openNotice(it) {
     if (it.batch) { window.PTR_ATT.openBatch(it.batch); return "page"; }
@@ -1962,6 +1963,31 @@
   }
 
   // ---------------------------------------------------------------- ADMIN
+  // One Save button for a screen of settings (class setgrid: [saveSlot] sits beside the tabs on a computer, at the end and always in view on a phone).
+  // items: [{ el, label, save(value) → api result, check(value) → error text }] · all: one call for the whole screen instead. Off until something changed.
+  const SAVEBAR = '<div class="savebar"><span class="hint" aria-live="polite"></span><button class="btn btn--primary" type="button" data-saveall disabled>Lưu thay đổi</button></div>';
+  function bindSave(root, scope, o) {
+    const bar = root.querySelector(".savebar"), btn = bar.querySelector("button"), note = bar.querySelector("span");
+    const list = () => o.items ? o.items.filter(i => i.el.value !== i.was) : (o.state() !== was ? [1] : []);
+    let was = o.state ? o.state() : ""; if (o.items) o.items.forEach(i => { i.was = i.el.value; });
+    const show = () => { const n = list().length; btn.disabled = !n; bar.classList.toggle("is-dirty", !!n); note.textContent = n ? (o.items ? n + " thay đổi chưa lưu" : "Có thay đổi chưa lưu") : ""; if (o.items) o.items.forEach(i => i.el.classList.toggle("is-edited", i.el.value !== i.was)); };
+    scope.addEventListener("input", show); scope.addEventListener("change", show); show();
+    btn.addEventListener("click", async () => {
+      const todo = list(); if (!todo.length) return;
+      if (o.items) { const bad = todo.map(i => [i, i.check && i.check(i.el.value)]).find(x => x[1]); if (bad) { toast(bad[0].label + ": " + bad[1], true); bad[0].el.focus(); return; } }
+      busy(btn, true, "Đang lưu…"); let err = "";
+      if (o.items) for (const i of todo) { const r = await i.save(i.el.value); if (r.ok) i.was = i.el.value; else { err = i.label + ": " + r.error; break; } }   // saved ones stay saved
+      else { const r = await o.save(); if (r && r.ok) was = o.state(); else err = r ? r.error : " "; }
+      busy(btn, false); show();
+      if (err) { if (err.trim()) toast(err, true); return; }
+      toast(o.done || "Đã lưu."); if (o.after) o.after();
+    });
+    return show;
+  }
+  const unsaved = () => !!document.querySelector(".savebar.is-dirty");
+  const leaveOK = () => !unsaved() || confirm("Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?");
+  window.addEventListener("beforeunload", e => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
+
   const REGION_LABEL = { North: "Miền Bắc", South: "Miền Nam", "*": "Cả 2 miền" };
   async function loadAdmin(view) {
     const r = await api("admin_data");
@@ -1976,7 +2002,7 @@
       <div class="listhead"><div><h1 class="page-title">${esc((ADMIN_SECS.find(x => x[0] === A.sec) || ["", "Admin"])[1])}</h1><p class="page-sub" style="margin:0">${A.data.stores} cửa hàng · ${A.data.people} part-timer đang hoạt động · ${A.data.profiles.length} tài khoản</p></div>
         <button class="btn btn--ghost btn--sm" type="button" id="adReload">↻ Làm mới</button></div>
       <div id="adBody"></div>`;
-    view.querySelector("#adReload").addEventListener("click", () => { A.data = null; renderAdmin(view); });
+    view.querySelector("#adReload").addEventListener("click", () => { if (!leaveOK()) return; A.data = null; renderAdmin(view); });
     const el = view.querySelector("#adBody"), reload = () => { A.data = null; renderAdmin(view); };
     ({ users: adUsers, resp: adResp, mkt: adMkt, events: adEvents, reasons: adReasons, settings: adSettings, sync: adSync })[A.sec](el, A, reload);
   }
@@ -2254,9 +2280,8 @@ const REGIONS = ["South", "North"];
     el.innerHTML = `
       <p class="hint" style="margin-top:0">Mỗi người Marketing đăng nhập bằng <b>email công ty</b> của mình và chỉ yêu cầu được cho cửa hàng thuộc brand của nhóm (để trống = mọi brand).
         Thêm người ở <b>Tài khoản ▸ + Thêm tài khoản</b>, loại <b>Marketing</b>, rồi chọn nhóm.</p>
-      <div id="mkRows" class="formcol">${groups.map(mkRow).join("")}</div>
-      <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" id="mkAdd">+ Thêm nhóm</button><button class="btn btn--primary btn--sm" type="button" id="mkSave">Lưu nhóm</button></div>
-      <div id="mkMsg"></div>`;
+      <div class="setgrid formcol"><div class="setgrid__top"><button class="btn btn--ghost btn--sm" type="button" id="mkAdd">+ Thêm nhóm</button></div>${SAVEBAR}
+        <div class="setgrid__body"><div id="mkRows">${groups.map(mkRow).join("")}</div><div id="mkMsg"></div></div></div>`;
     function mkRow(g) {
       const who = people(g);
       return `<div class="card pad mkrow" data-user="${esc(g.user)}">
@@ -2272,27 +2297,27 @@ const REGIONS = ["South", "North"];
     el.querySelector("#mkAdd").addEventListener("click", () => {
       const box = el.querySelector("#mkRows"), used = [...box.querySelectorAll('[data-k="code"]')].map(x => x.value.trim().toUpperCase());
       let n = 1; while (used.indexOf("MKT" + n) >= 0) n++;
-      box.insertAdjacentHTML("beforeend", mkRow({ name: "", code: "MKT" + n, user: "", brands: [] }));
+      box.insertAdjacentHTML("beforeend", mkRow({ name: "", code: "MKT" + n, user: "", brands: [] })); box.lastElementChild.querySelector("input").focus();
     });
-    el.querySelector("#mkSave").addEventListener("click", async ev => {
+    const mkState = () => JSON.stringify([...el.querySelectorAll(".mkrow")].map(r => [...r.querySelectorAll("[data-k]")].map(x => x.value.trim())).filter(v => v[0] || v[2]));   // name, code, brands; an untouched new row doesn't count
+    bindSave(el, el, { state: mkState, done: "Đã lưu nhóm Marketing.", after: reload, save: async () => {
       const known = new Set(A.data.brands.map(b => String(b).toUpperCase())), msg = el.querySelector("#mkMsg"), bad = [];
       const rows = [...el.querySelectorAll(".mkrow")].map(r => {
         const v = k => r.querySelector(`[data-k="${k}"]`).value.trim();
         return { name: v("name"), code: v("code").toUpperCase(), user: r.dataset.user, brands: v("brands").split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean) };
-      }).filter(g => g.name || g.user);
+      }).filter(g => g.name || g.user || g.brands.length);
       rows.forEach(g => {
         if (!g.name || !g.code) bad.push((g.name || g.code || "Nhóm mới") + ": thiếu tên hoặc mã");
         g.brands.filter(b => !known.has(b)).forEach(b => bad.push(g.name + ": brand lạ " + b));
       });
       if (new Set(rows.map(g => g.code)).size !== rows.length) bad.push("Mã nhóm bị trùng");
       const fail = list => { msg.innerHTML = `<div class="notice notice--err"><span class="notice__icon">!</span><div>${list.map(esc).join("<br>")}</div></div>`; };
-      if (bad.length) { fail(bad); return; }
-      const btn = ev.currentTarget; busy(btn, true, "Đang lưu…");
+      msg.innerHTML = "";
+      if (bad.length) { fail(bad); return null; }
       const res = await api("admin_setting", { key: "depts", value: rows.map(g => [g.name, g.code, g.user, g.brands]) });
-      busy(btn, false);
-      if (!res.ok) { fail([res.error]); return; }
-      toast("Đã lưu nhóm Marketing."); reload();
-    });
+      if (!res.ok) { fail([res.error]); return null; }
+      return res;
+    } });
   }
 
   // ---- HR ▸ Sale Project: HRBP / Manager / Admin create projects; the Operations Project Team requests part-timers for them
@@ -2417,15 +2442,12 @@ const REGIONS = ["South", "North"];
   };
   function adSettings(el, A, reload) {
     const S = A.data.settings;
-    el.innerHTML = `<div class="card pad formcol">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
-      <div style="display:flex;gap:8px"><input class="input mono" data-set="${k}" value="${esc(JSON.stringify(S[k] === undefined ? "" : S[k]))}"><button class="btn btn--ghost btn--sm" type="button" data-save="${k}">Lưu</button></div></label>`).join("")}
-      <p class="hint">Giá trị theo định dạng JSON: số viết thẳng (2), chữ trong ngoặc kép ("…").</p></div>`;
-    el.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
-      const k = b.dataset.save, raw = el.querySelector(`[data-set="${k}"]`).value; let v;
-      try { v = JSON.parse(raw); } catch (e) { return toast("Giá trị JSON không hợp lệ.", true); }
-      const res = await api("admin_setting", { key: k, value: v });
-      if (res.ok) { toast("Đã lưu " + k + "."); const m = await api("meta"); if (m.ok && !m.public) state.meta = m; reload(); } else toast(res.error, true);
-    }));
+    el.innerHTML = `<div class="setgrid formcol"><p class="hint setgrid__top">Giá trị theo định dạng JSON: số viết thẳng (2), chữ trong ngoặc kép ("…").</p>${SAVEBAR}<div class="card pad setgrid__body">${Object.keys(SETTING_HELP).map(k => `<label class="field"><span class="field__label"><span class="mono">${k}</span> <span class="en">· ${esc(SETTING_HELP[k])}</span></span>
+      <input class="input mono" data-set="${k}" value="${esc(JSON.stringify(S[k] === undefined ? "" : S[k]))}"></label>`).join("")}</div></div>`;
+    bindSave(el, el, {
+      items: [...el.querySelectorAll("[data-set]")].map(x => ({ el: x, label: x.dataset.set, check: v => { try { JSON.parse(v); return ""; } catch (e) { return "giá trị JSON không hợp lệ."; } },
+        save: v => api("admin_setting", { key: x.dataset.set, value: JSON.parse(v) }) })),
+      after: async () => { const m = await api("meta"); if (m.ok && !m.public) state.meta = m; reload(); } });
   }
 
   function adSync(el, A, reload) {
@@ -2446,7 +2468,7 @@ const REGIONS = ["South", "North"];
   }
 
   // ---------------------------------------------------------------- toolkit for assets/att.js (Phase 2)
-  window.PTR_UI = { api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
+  window.PTR_UI = { SAVEBAR, bindSave, leaveOK, api, esc, toast, openModal, closeModal, busy, sess, hasRole, isRequester, state, CFG, pad, dm, toDate, isoOf, DOW,
     go: tab => { if (isRequester()) { state.tab = tab; renderMain(); } else { state.taTab = tab; renderHR(); } } };
 
   // ---------------------------------------------------------------- boot
