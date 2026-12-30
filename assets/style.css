@@ -825,6 +825,8 @@ body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h
 .hcrow__k { font-weight: 700; color: var(--muted); }
 .hcrow__main, .hcrow__chg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .hcrow__v { font-size: 14px; } .hcrow__v b { font-size: 15px; }
 .hcrow__chg { display: block; width: 100%; color: var(--muted); font-size: 12.5px; } .hcrow__chg b { color: var(--ink); }
+.hcrow__chg b.is-cancel { color: var(--err); } .hcrow__chg b.is-hold { color: #8A5A00; }
+.ftchip.ftchip--ob { background: #E6F4EC; border-color: #B7DEC8; color: #17633F; } .ftchip.ftchip--ao { background: #F1ECFA; border-color: #D5C7EE; color: #55348B; }
 button.hcrow { cursor: pointer; } button.hcrow:hover { background: #ECE7E3; }
 .datepill.pasttgl { cursor: pointer; border: 1px solid var(--line); background: #F3EFEC; color: var(--muted); font: inherit; font-size: 13px; } .datepill.pasttgl:hover { border-color: var(--muted); }
 .datepill[hidden] { display: none; }

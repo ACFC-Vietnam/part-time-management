@@ -19,14 +19,19 @@
   // link = the store's name: the line opens the details (request cards, Ca cần xếp). Shown to HRBP, Manager, Admin, TA Lead.
   function row(h, big, link) {
     if (!h || h.plan === null && h.actual === null) return big ? '<p class="hint">Chưa có số liệu headcount của cửa hàng này.</p>' : "";
-    const ch = [h.done ? `<b>+${n(h.done)}</b> đã nhận việc` : "", h.accept ? `<b>${n(h.accept)}</b> Accept Offer` : "", h.opened ? `<b>${n(h.opened)}</b> yêu cầu mới mở` : ""].filter(Boolean);
+    // on a card, Onboarded and Accept Offer are the chips next to FT đang tuyển
+    const ch = [!link && h.done ? `<b>+${n(h.done)}</b> Onboarded` : "", !link && h.accept ? `<b>${n(h.accept)}</b> Accept Offer` : "", h.opened ? `<b>${n(h.opened)}</b> yêu cầu mới mở` : "", h.cancel ? `<b class="is-cancel">${n(h.cancel)}</b> Cancel` : "", h.hold ? `<b class="is-hold">${n(h.hold)}</b> On hold` : ""].filter(Boolean);
     const moved = h.done + h.accept > 0 && gap(h) !== null;      // the tag compares the plan with everyone who is in or coming, so it sits next to that figure
     const tag = link ? "button" : "div";
+    const text = h.actual === null ? "Chưa có file thực tế" + (ch.length ? " · " + ch.join(" · ") : "") : ch.length ? `Từ ${esc((h.asOf || "").slice(0, 5))}: ${ch.join(" · ")}` : moved ? "" : `Từ ${esc((h.asOf || "").slice(0, 5))}: chưa có thay đổi`;
     return `<${tag} class="hcrow"${link ? ` type="button" data-hco="${link.id}" data-hcn="${esc(link.name)}"` : ""}>
       <span class="hcrow__main"><span class="hcrow__k">Headcount FT</span> <span class="hcrow__v"><b>${n(h.actual)}</b>/${n(h.plan)}</span> ${gap(h) === null || moved ? "" : gapTag(h)}<span class="hint">thực tế / kế hoạch ${h.year}</span></span>
-      <span class="hcrow__chg">${h.actual === null ? "Chưa có file thực tế" + (ch.length ? " · " + ch.join(" · ") : "") : `Từ ${esc((h.asOf || "").slice(0, 5))}: ${ch.length ? ch.join(" · ") : "chưa có thay đổi"}`}${moved ? ` → dự kiến <b>${n(have(h))}</b>/${n(h.plan)} ${gapTag(h)}` : ""}</span></${tag}>`;
+      <span class="hcrow__chg">${text}${moved ? `${text ? " → dự" : "Dự"} kiến <b>${n(have(h))}</b>/${n(h.plan)} ${gapTag(h)}` : ""}</span></${tag}>`;
   }
-  const CHG = { done: ["Đã nhận việc", "ok"], accept: ["Accept Offer", "info"], open: ["Yêu cầu mới mở", "warn"] };
+  // Onboarded / Accept Offer next to the "FT đang tuyển" chip of a card
+  const chips = (h, link) => !h ? "" : [["ob", "Onboarded", h.done, "+"], ["ao", "Accept Offer", h.accept, ""]].filter(c => c[2]).map(c =>
+    `<button type="button" class="ftchip ftchip--${c[0]}" data-hco="${link.id}" data-hcn="${esc(link.name)}" title="${c[0] === "ob" ? `Đã nhận việc từ ${esc(h.asOf || "")}` : "Đã nhận offer, chưa đi làm"}"><span class="ftchip__k">${c[1]}</span> <b>${c[3]}${n(c[2])}</b></button>`).join("");
+  const CHG = { done: ["Onboarded", "ok"], accept: ["Accept Offer", "info"], open: ["Yêu cầu mới mở", "warn"], cancel: ["Cancel", "err"], hold: ["On hold", "warn"] };
   const chgTable = r => !r.changes || !r.changes.length ? "" : `<h3 class="subhead">Thay đổi tuyển dụng FT${r.sum.asOf ? " từ " + esc(r.sum.asOf) : ""}</h3>
     <table class="daytable hcchg"><tbody>${r.changes.map(c => `<tr><td>${c.d ? esc(dmy(c.d)) : "–"}</td><td>${esc(c.pos)}</td><td><span class="tag ${CHG[c.k][1] === "info" ? "atag--info" : "tag--" + CHG[c.k][1]}">${CHG[c.k][0]}</span></td></tr>`).join("")}</tbody></table>`;
   // details from a card
@@ -191,5 +196,5 @@
       U().busy(go, false); U().closeModal(); U().toast("Đã tải headcount."); page(view, true);
     });
   }
-  window.PTR_HC = { page, row, _read: { readPlan, readActual }, reset: () => { H.data = null; } };
+  window.PTR_HC = { page, row, chips, _read: { readPlan, readActual }, reset: () => { H.data = null; } };
 })();
