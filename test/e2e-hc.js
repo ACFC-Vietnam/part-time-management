@@ -44,6 +44,9 @@ function files() {
   await p.click('[data-hup="actual"]'); await p.setInputFiles("#huF", F[1]); await p.waitForSelector("#huBox .notice", { timeout: 60000 }); console.log("  actual:", (await txt("#huBox")).replace(/\s+/g, " ").slice(0, 300), "|", await txt("#huP")); await snap("actual-preview");
   if (process.env.HC_DATE) { await p.fill("#huD", process.env.HC_DATE); }
   await p.click("#huGo"); await p.waitForSelector("#modal", { state: "hidden", timeout: 30000 }); await p.waitForTimeout(700); await snap("page");
+  ok(await p.evaluate(() => { const t = document.querySelector(".hctable tfoot td"), c = getComputedStyle(t); if (c.position !== "sticky") return true;
+    const card = t.closest(".tablecard"); card.style.maxHeight = "150px"; card.style.overflow = "auto"; const m = /rgba?\(([^)]+)\)/.exec(c.backgroundColor)[1].split(",").map(Number); return m.length < 4 || m[3] === 1; }), "total row covers the rows behind it");
+  await snap("page-scrolled"); await p.evaluate(() => { const c = document.querySelector(".tablecard"); c.style.maxHeight = c.style.overflow = ""; });
   ok(!/TEST PERSON|"9[0-9]"/.test(sent), "no name or MSNV leaves the browser");
   if (!REAL.length) {
     ok(/Kế hoạch 2026/.test(pv) && /Kế hoạch 2027 \(theo vị trí\)/.test(pv) && /13 người/.test(pv) && /14 người/.test(pv), "one file fills both years", pv);
