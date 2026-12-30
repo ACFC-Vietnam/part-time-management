@@ -117,4 +117,14 @@ for (const [n, f] of [["tab renamed", s => { s.Brand2 = s.Brand; delete s.Brand;
   w = world(Object.assign(base(), { triggers: ["syncHourly", "syncPersonnel"] })); w.g.personnelSetup();
   ok(w.triggers.join() === "syncHourly,syncPersonnel" && w.opened === "16P-x4jfwkxlpafYnKhYcd_nhjDJ3Q_qj7rkvmJH2bqg", "setup: one trigger, other triggers kept");
 }
+{ // OFFICE and STORE rows stand for request types, not for a store brand
+  const o = base(); o.sheet.Brand.push(["OFFICE", "an@acfc.com.vn", "", ""], ["STORE", "", "binh@acfc.com.vn", ""]);
+  const w = world(o); let r = w.g.syncPersonnel();
+  ok(cov(w, "an@acfc.com.vn") === "audit:OFFICE:South marketing:OFFICE:South sale_project:OFFICE:South store:GAP:South store:LEV:South", "OFFICE = Audit + Marketing + Sale Project", cov(w, "an@acfc.com.vn"));
+  ok(cov(w, "binh@acfc.com.vn") === "sale_project:STORE:North store:HAZ:North store:LEV:North", "STORE = Sale Project only", cov(w, "binh@acfc.com.vn"));
+  const n = w.responsibilities.length; r = w.g.syncPersonnel(); ok(w.responsibilities.length === n && /\+0 −0/.test(r.message), "second run changes nothing", r);
+  const an = w.profiles.find(p => p.username === "an@acfc.com.vn"); w.responsibilities.push({ id: 900, ta_id: an.id, ticket_type: "audit", brand_code: "*", region: "South" });
+  w.sheet.Brand.find(b => b[0] === "OFFICE")[1] = ""; r = w.g.syncPersonnel();
+  ok(cov(w, "an@acfc.com.vn") === "audit:*:South store:GAP:South store:LEV:South", "OFFICE removed from the sheet; a row set in Admin stays", cov(w, "an@acfc.com.vn"));
+}
 console.log(`personnel: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

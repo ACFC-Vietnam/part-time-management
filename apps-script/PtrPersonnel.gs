@@ -14,6 +14,7 @@
  *
  * Automatic: TA accounts, their name / region / TA Lead, and the brands of each TA. A TA Lead covers the whole region.
  * Never automatic: creating or changing TA Lead, HRBP, Manager, Admin, C&B … (listed as "chờ Admin"), locking or unlocking accounts.
+ * Two rows of the Brand tab are not brands: OFFICE = Audit + Marketing + Sale Project (Project Team), STORE = Sale Project (Cashier and other positions).
  * Brand personnel are only counted until the Brand login exists.
  */
 const PER = {
@@ -24,6 +25,7 @@ const PER = {
   ROLE: { "ta": "ta", "ta lead": "ta_lead", "hrbp": "hrbp", "manager": "manager", "admin": "admin", "c&b": "cb", "c&b lead": "cb_lead",
     "brand": "brand", "audit": "requester", "project team": "requester" },
   LEAD_TYPES: ["store", "audit", "marketing", "sale_project"],
+  VIRTUAL: { OFFICE: ["audit", "marketing", "sale_project"], STORE: ["sale_project"] },   // rows of the Brand tab that stand for request types (needs migration 0027)
   MAX_REMOVE_MIN: 8, MAX_REMOVE_SHARE: 0.3     // stop when more than this would disappear in one run
 };
 
@@ -103,7 +105,7 @@ function perPlan_(sheet, profiles, resp) {
         if (leadOf[s.region] && p.lead_id !== leadOf[s.region]) ch.lead_id = leadOf[s.region];
         if (Object.keys(ch).length) plan.update.push({ id: p.id, email: e, set: ch });
       }
-      Object.keys(sheet.brands[e] || {}).forEach(b => want(e, p && p.id, "store", b, s.region));
+      Object.keys(sheet.brands[e] || {}).forEach(b => (PER.VIRTUAL[b] || ["store"]).forEach(t => want(e, p && p.id, t, b, s.region)));
       return;
     }
     if (!p) { plan.pending.push(s.name + " (" + s.label + ", tài khoản mới)"); return; }
@@ -112,15 +114,15 @@ function perPlan_(sheet, profiles, resp) {
       PER.LEAD_TYPES.forEach(t => want(e, p.id, t, "*", s.region));                            // only adds, never removes
     }
   });
-  // Store brands of a TA that are no longer in the sheet (Audit / Marketing / Sale Project rows set in Admin stay)
+  // Brands, OFFICE and STORE of a TA that are no longer in the sheet (rows set in Admin for "*" of Audit / Marketing / Sale Project stay)
   profiles.filter(p => p.role === "ta" && p.active).forEach(p => {
     const s = sheet.people[p.username], ok = s && s.role === "ta" ? sheet.brands[p.username] || {} : {};
     if (s && s.role !== "ta") return;                                                          // role change waits for Admin
-    const gone = (cover[p.id] || []).filter(r => r.ticket_type === "store" && !(ok[r.brand_code] && r.region === s.region));
+    const gone = (cover[p.id] || []).filter(r => (r.ticket_type === "store" || PER.VIRTUAL[r.brand_code]) && !(ok[r.brand_code] && r.region === s.region));
     gone.forEach(r => plan.remove.push(r));
     if (!s) plan.notes.push("không còn trong sheet: " + p.display_name + " (khóa tài khoản trong Admin nếu đã nghỉ)");
   });
-  plan.managed = resp.filter(r => r.ticket_type === "store" && r.brand_code !== "*").length;
+  plan.managed = resp.filter(r => r.brand_code !== "*" && (r.ticket_type === "store" || PER.VIRTUAL[r.brand_code])).length;
   return plan;
 }
 function perSummary_(plan, dry) {
