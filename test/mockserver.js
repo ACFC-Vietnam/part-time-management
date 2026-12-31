@@ -14,8 +14,9 @@ async function argInfo(fn) {
   }
   return ARGS[fn];
 }
+const noPin = {}, tokens = {};   // sessions without a password sign-in; one-time tokens of store-enter
 const sessions = {};   // token -> uid
-async function rpc(fn, args, uid) {
+async function rpc(fn, args, uid, open) {
   const info = await argInfo(fn); if (!info) return { error: { message: "no function " + fn } };
   const names = Object.keys(args || {}), vals = [], parts = [];
   names.forEach(k => { const a = info.find(x => x.n === k); if (!a) return; let v = args[k];
@@ -25,7 +26,7 @@ async function rpc(fn, args, uid) {
   try {
     await c.query("begin");
     if (info.readOnly) await c.query("set transaction read only");   // like PostgREST for STABLE / IMMUTABLE functions
-    if (uid) { await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]); }
+    if (uid) { await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]); await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: uid, amr: [{ method: open ? "otp" : "password" }] })]); }
     else await c.query("set local role anon");
     const r = await c.query(`select public.${fn}(${parts.join(",")}) as r`, vals);
     await c.query("commit"); return { data: r.rows[0].r };
@@ -50,7 +51,7 @@ async function adminUsers(body, uid) {
     if (st) await db.query("update public.stores set login=$1 where id=$2", [u, st.id]);
     return { ok: true, id };
   }
-  if (body.action === "reset") { await db.query("update auth.users set pw=$1 where id=$2", [hash(body.password), body.id]); await db.query("update public.profiles set must_change_pw=true where id=$1", [body.id]); return { ok: true }; }
+  if (body.action === "reset") { await db.query("update auth.users set pw=$1, encrypted_password=$1 where id=$2", [hash(body.password), body.id]); await db.query("update public.profiles set must_change_pw=true where id=$1", [body.id]); return { ok: true }; }
   if (body.action === "bulk_stores") {
     const rows = (await db.query("select id, name, region from public.stores where login is null and status not ilike 'closed%'")).rows, created = [];
     for (const s of rows) { const u = "st-" + String(s.id).padStart(4, "0"), pin = body.pin || String(100000 + crypto.randomInt(900000));
@@ -64,6 +65,7 @@ async function adminUsers(body, uid) {
 const MOCK_CLIENT = `window.PTR_SUPABASE_MOCK=(function(){const K="mock.token";let tok=localStorage.getItem(K);
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(tok||"")},body:JSON.stringify(b||{})}).then(r=>r.json());
 return{auth:{signInWithPassword:async b=>{const r=await post("/mock/login",b);if(r.error)return{error:r.error};tok=r.token;localStorage.setItem(K,tok);return{data:{session:{access_token:tok}},error:null}},
+verifyOtp:async b=>{const r=await post("/mock/otp",b);if(r.error)return{error:r.error};tok=r.token;localStorage.setItem(K,tok);return{error:null}},
 signOut:async()=>{tok=null;localStorage.removeItem(K);return{error:null}},getSession:async()=>({data:{session:tok?{access_token:tok}:null}}),
 getUser:async()=>{const r=await post("/mock/user");return{data:{user:r.user||null}}},updateUser:async b=>{const r=await post("/mock/password",b);return{error:r.error||null}}},
 rpc:async(fn,args)=>{const r=await post("/rpc/"+fn,args);return r.error?{data:null,error:r.error}:{data:r.data,error:null}},
@@ -77,12 +79,15 @@ http.createServer(async (req, res) => {
   if (url === "/mock/login") { const r = (await db.query("select id from auth.users where email=$1 and pw=$2", [b.email, hash(b.password)])).rows[0];
     if (!r) return send({ error: { message: "Invalid login credentials" } }); const t = crypto.randomUUID(); sessions[t] = r.id; return send({ token: t }); }
   if (url === "/mock/user") { if (!uid) return send({ user: null }); const r = (await db.query("select email from auth.users where id=$1", [uid])).rows[0]; return send({ user: { id: uid, email: r.email } }); }
-  if (url === "/mock/password") { if (!uid) return send({ error: { message: "not authenticated" } }); await db.query("update auth.users set pw=$1 where id=$2", [hash(b.password), uid]); return send({}); }
-  if (url.startsWith("/rpc/")) return send(await rpc(url.slice(5), b, uid));
+  if (url === "/mock/password") { if (!uid) return send({ error: { message: "not authenticated" } }); await db.query("update auth.users set pw=$1, encrypted_password=$1 where id=$2", [hash(b.password), uid]).then(() => send({}), e => send({ error: { message: e.message } })); return; }
+  if (url === "/mock/otp") { const id = tokens[b.token_hash]; delete tokens[b.token_hash]; if (!id) return send({ error: { message: "expired" } }); const t = crypto.randomUUID(); sessions[t] = id; noPin[t] = true; return send({ token: t }); }
+  if (url === "/fn/store-enter") { if (!(await db.query("select private.no_pin_on() x")).rows[0].x) return send({ ok: false, error: "Vui lòng tải lại trang và đăng nhập bằng mã PIN." });
+    const p = (await db.query("select p.id from public.profiles p join public.stores s on s.id=p.store_id where s.name=$1 and p.requester_kind='store' and p.active", [b.store])).rows[0]; if (!p) return send({ ok: false, error: "Cửa hàng chưa có tài khoản. Vui lòng liên hệ HR." }); const t = crypto.randomUUID(); tokens[t] = p.id; return send({ ok: true, token: t }); }
+  if (url.startsWith("/rpc/")) return send(await rpc(url.slice(5), b, uid, noPin[(req.headers.authorization || "").replace("Bearer ", "")]));
   if (url === "/fn/admin-users") return send(await adminUsers(b, uid));
-  let f = url === "/" ? "/index.html" : url, p = path.join(SITE, f);
+  let f = url.endsWith("/") ? url + "index.html" : url, p = path.join(SITE, f);
   if (!p.startsWith(SITE) || !fs.existsSync(p)) { res.writeHead(404); return res.end("nf"); }
   let content = fs.readFileSync(p);
-  if (f === "/index.html") content = String(content).replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>', `<script>${MOCK_CLIENT}</script>`);
+  if (f.endsWith("/index.html")) content = String(content).replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>', `<script>${MOCK_CLIENT}</script>`);
   res.writeHead(200, { "Content-Type": MIME[path.extname(p)] || "application/octet-stream" }); res.end(content);
 }).listen(8787, () => console.log("mock on :8787"));
