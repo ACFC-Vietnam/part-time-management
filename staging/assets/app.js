@@ -375,7 +375,7 @@
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
           ${noPin ? "" : `<label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>`}
           <div id="loginErr" class="notice notice--err" hidden></div>
-          <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">${noPin ? "Go to Request" : "Đăng nhập"}</button>
+          <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">${noPin ? "Tạo Yêu cầu Part-time" : "Đăng nhập"}</button>
           ${noPin ? "" : `<p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>${contactHTML(m)}</p>`}
         </form>
       </section>`;
