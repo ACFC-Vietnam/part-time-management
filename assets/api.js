@@ -62,6 +62,7 @@
       const s = pm.stores.find(x => x[2] === body.store);
       if (!s || !s[3]) return { ok: false, error: "Cửa hàng chưa có tài khoản. Vui lòng liên hệ HR." };
       username = s[3]; secret = String(body.pin || "");
+      if (body.noPin) return enterStore(body.store);
     } else { username = body.account; secret = String(body.password || ""); }
     const { error } = await client().auth.signInWithPassword({ email: emailOf(username), password: secret });
     if (error) return { ok: false, error: tr(error.message) };
@@ -73,6 +74,19 @@
     return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 365 };
   }
 
+  // temporary (0037): a store opened without its PIN. The database limits such a session to requests.
+  async function enterStore(name) {
+    let error = null;
+    for (let i = 0; i < 2; i++) {                                              // two people opening the same store at once: the second token replaces the first
+      const r = await edge("store-enter", { store: name }); if (!r || !r.ok) return r || { ok: false, error: "Không mở được cửa hàng, vui lòng thử lại." };
+      error = (await client().auth.verifyOtp({ token_hash: r.token, type: "magiclink" })).error; if (!error) break;
+    }
+    if (error) return { ok: false, error: /rate limit|too many/i.test(error.message) ? tr(error.message) : "Không mở được cửa hàng, vui lòng thử lại." };
+    const s = await rpc("pt_session");
+    if (!s.ok) { await client().auth.signOut({ scope: "local" }); return s; }
+    return { ok: true, token: "sb", session: s.session, expiresInHours: 24 * 365 };
+  }
+
   async function changePassword(body) {
     const { data: u } = await client().auth.getUser();
     if (!u || !u.user) return { ok: false, error: "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.", relogin: true };
@@ -80,6 +94,7 @@
       const chk = await client().auth.signInWithPassword({ email: u.user.email, password: String(body.old || "") });
       if (chk.error) return { ok: false, error: "Mật khẩu/ mã PIN hiện tại không đúng." };
     }
+    const permit = await rpc("pt_pin_permit"); if (!permit.ok) return permit;
     const { error } = await client().auth.updateUser({ password: String(body.password || "") });
     if (error) return { ok: false, error: tr(error.message) };
     return rpc("pt_password_changed");
@@ -152,7 +167,10 @@
     sp_positions: b => rpc("pt_sp_positions_save", { list: b.list }),
     admin_reason: b => rpc("pt_admin_reason_save", { p: b.payload }),
     admin_setting: b => rpc("pt_admin_setting_save", { k: b.key, v: b.value }),
-    admin_user: b => edge("admin-users", b.payload),
+    admin_user: async b => {
+      if ((b.payload || {}).action === "reset") { const p = await rpc("pt_pin_permit", { who: b.payload.id }); if (!p.ok) return p; }
+      return edge("admin-users", b.payload);
+    },
     force_sync: forceSync,
     // ---- Phase 2: timesheet (chấm công) + payroll
     att_periods: () => rpc("pt_att_periods"),

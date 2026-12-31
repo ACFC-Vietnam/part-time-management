@@ -52,7 +52,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   console.log("• store request");
   await loginStore("OWNDAYS SAIGON CENTER HCM", "111111");
   await page.waitForSelector("#cal");
-  ok(!(await page.locator(`[data-day="${D(0)}"]`).isEnabled()), "today not selectable");
+  ok((await page.locator(`[data-day="${D(0)}"]:enabled`).count()) === 0, "today not selectable");
   await page.click('[data-shift="09:00-17:00"]');
   await tapDay(D(1)); /* first tap selects + focuses */ await page.click('[data-role="focus"] [data-step="1"]');   // D+1 × 2
   await tapDay(D(6));
@@ -98,7 +98,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.waitForSelector("#spCards");
   ok((await page.locator('#spCards [data-event][aria-pressed="true"]').count()) === 1, "the only open project is preselected");
   ok((await page.locator("#posChips [data-pos]").count()) === 3, "positions: Cashier, Project Team, Kho");
-  ok(!(await page.locator(`[data-day="${D(2)}"]`).isEnabled()), "days limited to project dates");
+  ok((await page.locator(`[data-day="${D(2)}"]:enabled`).count()) === 0, "days limited to project dates");
   await page.click('#posChips [data-pos="Cashier"]'); await page.click('[data-shift="08:00-22:00"]');
   await tapDay(D(4)); await page.click('[data-reason="Sale Project (sự kiện bán hàng)"]'); await snap("project-request");
   ok((await page.locator("#summary").innerText()).includes("SECC Q7, Hall B"), "summary shows location");

@@ -317,8 +317,17 @@
     return "Liên hệ team HR để được hỗ trợ" + (e ? `<br><a href="mailto:${esc(e)}">${esc(e)}</a>` : c ? "<br>" + esc(c) : "");
   }
   // two ways in: a store (store + PIN) or a person (company e-mail + password); the role decides which screens open
+  // Temporary (0037, switches in Admin ▸ Cài đặt): split_login = stores here, e-mail accounts at /hr/; store_no_pin = no PIN to open a store.
+  const HR_ENTRY = window.PTR_ENTRY === "hr";
+  // on the split set-up each person stays on their own address; true = the page is being left
+  function toOwnEntry() {
+    if (!state.session || !(state.publicMeta || state.meta || {}).splitLogin) return false;
+    const store = sess().role === "store"; if (store !== HR_ENTRY) return false;
+    location.replace(store ? "./" : "hr/"); return true;                 // relative to the site root on both pages (hr/ has a <base>)
+  }
   function renderLogin(group) {
-    const m = state.meta;
+    const m = state.meta, split = HR_ENTRY || !!m.splitLogin;
+    if (split) group = HR_ENTRY ? "mail" : "store";
     window.PTR_NAV.clear();
     if (!group) {
       const card = (g, icon, title, sub) => `<button type="button" class="group" data-group="${g}">
@@ -339,17 +348,17 @@
       app.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => renderLogin(b.dataset.group)));
       return;
     }
-    const mail = group === "mail";
+    const mail = group === "mail", noPin = !mail && !!m.storeNoPin;
     let last = ""; try { last = localStorage.getItem(mail ? KEY_LAST_NAME : KEY_LAST) || ""; } catch (x) { /* storage blocked */ }
     const lastRow = m.stores.find(s => s[2] === last);
     const brands = [...new Set(m.stores.map(s => s[0]))].sort();
     app.innerHTML = `
       <section class="login">
         <form class="card login__card" id="loginForm" autocomplete="off" novalidate>
-          <button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Quay lại</button>
+          ${split ? `<img src="assets/acfc-logo.svg" alt="ACFC" class="login__logo">` : `<button type="button" class="linkbtn" id="backGroup" style="margin-bottom:14px">‹ Quay lại</button>`}
           <div class="grouphead"><span class="group__icon">${mail ? ICON_MAIL : ICON_STORE}</span>
-            <div><h1 class="login__title" style="margin:0">${mail ? "Đăng nhập bằng email" : "Đăng nhập cửa hàng"}</h1>
-            ${mail ? "" : `<p class="page-sub" style="margin:0">Chọn cửa hàng và nhập mã PIN</p>`}</div></div>
+            <div><h1 class="login__title" style="margin:0">${mail ? "Đăng nhập bằng email" : noPin ? "Yêu cầu nhân sự Part‑time" : "Đăng nhập cửa hàng"}</h1>
+            ${mail ? "" : `<p class="page-sub" style="margin:0">${noPin ? "Chọn cửa hàng của bạn" : "Chọn cửa hàng và nhập mã PIN"}</p>`}</div></div>
           ${mail ? `
           <label class="field"><span class="field__label">Email công ty <span class="en">· Company email</span></span>
             <input class="input" id="fAcc" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(last)}" placeholder="ten.ho@acfc.com.vn"></label>
@@ -362,16 +371,16 @@
             <select class="select" id="fCity" disabled><option value="">Chọn tỉnh / thành</option></select></label>
           <label class="field"><span class="field__label">Cửa hàng <span class="en">· Store</span></span>
             <select class="select" id="fStore" disabled><option value="">Chọn cửa hàng</option></select></label>`}
-          ${mail ? "" : `<label class="field"><span class="field__label">Mã PIN <span class="en">· 6 kí tự</span></span>
+          ${mail || noPin ? "" : `<label class="field"><span class="field__label">Mã PIN <span class="en">· 6 kí tự</span></span>
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
           <label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>
           <div id="loginErr" class="notice notice--err" hidden></div>
-          <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">Đăng nhập</button>
-          <p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>${contactHTML(m)}</p>
+          <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">${noPin ? "Go to Request" : "Đăng nhập"}</button>
+          <p class="login__foot">${noPin ? "" : `<button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>`}${contactHTML(m)}</p>
         </form>
       </section>`;
-    document.getElementById("backGroup").addEventListener("click", () => renderLogin());
-    document.getElementById("forgotBtn").addEventListener("click", () => openForgot(mail ? "email" : "store",
+    const back = document.getElementById("backGroup"); back && back.addEventListener("click", () => renderLogin());
+    const fg = document.getElementById("forgotBtn"); fg && fg.addEventListener("click", () => openForgot(mail ? "email" : "store",
       mail ? document.getElementById("fAcc").value.trim() : (document.getElementById("fStore") || {}).value || ""));
     let fS = null;
     if (!mail) {
@@ -389,16 +398,17 @@
       fB.addEventListener("change", fillCity); fC.addEventListener("change", fillStore);
       if (lastRow) { fB.value = lastRow[0]; fillCity(); fC.value = lastRow[1]; fillStore(); fS.value = lastRow[2]; }
     }
+    document.getElementById("loginForm").addEventListener("input", () => { document.getElementById("loginErr").hidden = true; });
     document.getElementById("loginForm").addEventListener("submit", async e => {
       e.preventDefault();
       const err = document.getElementById("loginErr"); err.hidden = true;
-      const pin = mail ? document.getElementById("fPw").value : document.getElementById("fPin").value.trim();
+      const pin = mail ? document.getElementById("fPw").value : noPin ? "" : document.getElementById("fPin").value.trim();
       const who = mail ? document.getElementById("fAcc").value.trim() : fS.value;
       if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/ Thành và Cửa hàng."; err.hidden = false; return; }
-      if (mail ? !pin : !/^\d{4,8}$/.test(pin)) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 ký tự"; err.hidden = false; return; }
-      const btn = document.getElementById("loginBtn"); busy(btn, true, "Đang đăng nhập…");
+      if (!noPin && (mail ? !pin : !/^\d{4,8}$/.test(pin))) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 ký tự"; err.hidden = false; return; }
+      const btn = document.getElementById("loginBtn"); busy(btn, true, noPin ? "Đang mở…" : "Đang đăng nhập…");
       window.PTR_STORE.keep = document.getElementById("fKeep").checked;
-      const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin });
+      const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin, noPin });
       if (!res.ok) { busy(btn, false); err.textContent = res.error; err.hidden = false; return; }
       try { localStorage.setItem(mail ? KEY_LAST_NAME : KEY_LAST, who); } catch (x) { /* ignore */ }
       await afterLogin(res, pin);
@@ -434,10 +444,11 @@
     });
   }
 
-  async function afterLogin(res, typedSecret) {
+  async function afterLogin(res, typedSecret, tab) {
     state.session = { token: res.token, session: res.session, exp: Date.now() + (res.expiresInHours || 12) * 3600e3 - 60e3 };
     saveSession(state.session);
-    state.tab = isRequester() ? "new" : null; state.draft = null; state.list = null; state.ta = null; state.dash = null; state.hr = null; state.admin = null;
+    if (toOwnEntry()) return;
+    state.tab = isRequester() ? tab || "new" : null; state.draft = null; state.list = null; state.ta = null; state.dash = null; state.hr = null; state.admin = null;
     const m = await api("meta");
     if (m.ok && !m.public) state.meta = m;
     if (res.session.mustChange) { openPassword(true, typedSecret); return; }
@@ -468,7 +479,27 @@
       }, 150);
     }
   }
+  // a store opened without its PIN: timesheets ask for it (the database refuses them anyway), then the same session goes on as a normal one
+  function renderPinGate(view) {
+    const n = (state.counts || {}).attLocked || 0;
+    view.innerHTML = `<div class="listhead"><div><h1 class="page-title">Bảng công</h1><p class="page-sub" style="margin:0">${esc(sess().store)}</p></div></div>
+      <form class="card pad formcol pingate" id="pgForm" novalidate>
+        <p style="margin:0 0 12px">${n ? `Có <b>${n} bảng công</b> đang chờ cửa hàng kiểm tra. ` : ""}Bảng công có giờ làm và thông tin part-timer, vui lòng nhập <b>mã PIN</b> của cửa hàng để xem.</p>
+        <label class="field"><span class="field__label">Mã PIN <span class="en">· 6 kí tự</span></span><input class="input pin" id="pgPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>
+        <div id="pgErr" class="notice notice--err" hidden></div>
+        <button class="btn btn--primary" id="pgGo" type="submit" style="margin-top:8px">Mở bảng công</button>
+        <p class="hint" style="margin:12px 0 0"><button type="button" class="linkbtn" id="pgForgot">Quên mã PIN?</button> Admin sẽ đặt lại cho bạn.</p></form>`;
+    view.querySelector("#pgForgot").addEventListener("click", () => openForgot("store", sess().store));
+    view.querySelector("#pgForm").addEventListener("submit", async e => {
+      e.preventDefault(); const err = view.querySelector("#pgErr"), pin = view.querySelector("#pgPin").value.trim(), go = view.querySelector("#pgGo"); err.hidden = true;
+      if (!/^\d{4,8}$/.test(pin)) { err.textContent = "Mã PIN gồm 6 ký tự"; err.hidden = false; return; }
+      busy(go, true, "Đang mở…"); const res = await api("login", { role: "store", store: sess().store, pin });
+      if (!res.ok) { busy(go, false); err.textContent = res.error; err.hidden = false; return; }
+      await afterLogin(res, pin, "att");
+    });
+  }
   function startApp() {
+    document.getElementById("pwBtn").hidden = !!sess().noPin;
     renderMain();
     if (isRequester()) loadList();
     window.PTR_NOTIF.start(); pollCounts(); clearInterval(state.pollTimer);
@@ -488,6 +519,7 @@
     app.innerHTML = `<div id="subnav"></div><div id="view"></div>`;
     drawNav();
     if (state.tab === "new") renderNew(); else if (state.tab === "inbox") renderInbox(document.getElementById("view")); else if (state.tab === "notif") window.PTR_NOTIF.page(document.getElementById("view"));
+    else if (state.tab === "att" && s.noPin) renderPinGate(document.getElementById("view"));
     else if (state.tab === "att") window.PTR_ATT.render("att", document.getElementById("view")); else renderList();
   }
 
@@ -1150,7 +1182,7 @@
     const c = state.counts || {}, sub = document.getElementById("subnav");
     if (isRequester()) {
       const up = state.list ? state.list.requests.filter(r => r.upcoming > 0).length : 0;
-      window.PTR_NAV.draw({ screens: REQ_TABS, cur: state.tab, attr: "data-tab", keepOrder: true, sub, badge: k => k === "inbox" ? { n: (c.attTodo || []).length + (reqNews() || []).length, hot: true } : k === "att" ? { n: (c.attTodo || []).length, hot: true } : k === "list" ? { n: up } : null,
+      window.PTR_NAV.draw({ screens: REQ_TABS, cur: state.tab, attr: "data-tab", keepOrder: true, sub, badge: k => k === "inbox" ? { n: (c.attTodo || []).length + (c.attLocked ? 1 : 0) + (reqNews() || []).length, hot: true } : k === "att" ? { n: c.attLocked || (c.attTodo || []).length, hot: true } : k === "list" ? { n: up } : null,
         go: k => { state.tab = k; renderMain(); } });
       return;
     }
@@ -1313,6 +1345,7 @@
   // tasks waiting for this person, as [key, html]; the notifications themselves are behind the bell (assets/notif.js)
   function todoCards() {
     const c = state.counts || {};
+    if (isRequester() && c.attLocked) return [`<button type="button" class="todo" data-lock="1"><b>${c.attLocked}</b> bảng công chờ cửa hàng kiểm tra <span class="hint">Nhập mã PIN để mở</span></button>`];
     if (isRequester()) return (c.attTodo || []).map(b => `<button type="button" class="todo${b.late ? " is-late" : ""}" data-batch="${b.id}"><b>${b.back ? "TA trả lại bảng công" : "Kiểm tra bảng công"}</b> kỳ ${esc(b.period)} · ${esc(b.label)}
       <span class="hint">${b.late ? "Đã quá hạn, vui lòng xác nhận ngay" : "Hạn " + esc(dueLabel(b.dueAt))}${b.back && b.reason ? " · " + esc(b.reason) : ""}</span></button>`);
     return [
@@ -1335,12 +1368,14 @@
     view.querySelector("#toAllNotif").addEventListener("click", goNotif);
     view.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => goHR(b.dataset.go)));
     view.querySelectorAll("[data-batch]").forEach(b => b.addEventListener("click", () => window.PTR_ATT.openBatch(Number(b.dataset.batch))));
+    view.querySelectorAll("[data-lock]").forEach(b => b.addEventListener("click", () => { state.tab = "att"; renderMain(); }));
     view.querySelectorAll("[data-att]").forEach(b => b.addEventListener("click", () => window.PTR_ATT.openList(b.dataset.att)));
     if (mine && mine.length) N.wire(view);
   }
   function goNotif() { if (!leaveOK()) return; if (isRequester()) { state.tab = "notif"; renderMain(); } else { state.taTab = "notif"; renderHR(); } window.scrollTo(0, 0); }
   // what a notification leads to; "page" = it leaves the current page
   function openNotice(it) {
+    if (it.batch && sess().noPin) { state.tab = "att"; renderMain(); return "page"; }
     if (it.batch) { window.PTR_ATT.openBatch(it.batch); return "page"; }
     if (it.action === "reset_request" && hasRole("admin")) { goHR("admin:users"); return "page"; }
     if (it.ticket) (async () => {
@@ -2513,6 +2548,7 @@ const REGIONS = ["South", "North"];
   const SETTING_HELP = {
     urgent_days: "Số ngày tính là GẤP (mặc định 2: ngày mai và ngày kia)", max_headcount: "Số người tối đa mỗi ngày trong 1 yêu cầu",
     max_days_per_ticket: "Số ngày tối đa trong 1 yêu cầu (mặc định 15; áp dụng cả Nhập bù)",
+    split_login: "Tách trang đăng nhập: true = trang chính chỉ có Cửa hàng, email đăng nhập tại /hr/ (tạm thời)", store_no_pin: "Cửa hàng vào không cần mã PIN: true / false. Bảng công vẫn cần PIN (tạm thời)",
     max_hours_month: "Số giờ quy đổi tối đa xếp cho 1 part-timer trong 1 tháng, tính mọi cửa hàng (mặc định 90; giờ đêm, lễ tính nhiều hơn)", max_audit_stores: "Số cửa hàng tối đa trong 1 nhóm Audit",
     horizon_days: "Đặt trước tối đa bao nhiêu ngày", quick_shifts: "Ca chọn nhanh (JSON)", positions: "Vị trí theo loại yêu cầu (JSON)", depts: "Nhóm Marketing đăng nhập bằng PIN: [tên, mã, tài khoản, [brand]] (sửa ở tab Nhóm Marketing)",
     hr_contact: "Email hỗ trợ hiện ở màn hình đăng nhập", sync_url: "URL /exec của Apps Script đồng bộ (cho nút Đồng bộ ngay)",
@@ -2583,6 +2619,7 @@ const REGIONS = ["South", "North"];
     const s = await api("session");
     if (!s.ok) { renderLogin(); return; }
     state.session.session = s.session; state.session.exp = Date.now() + 365 * 864e5; saveSession(state.session);   // every visit renews it
+    if (toOwnEntry()) return;
     if (s.session.mustChange) { renderLogin(); openPassword(true); return; }
     restorePlace();
     startApp();

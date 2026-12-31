@@ -7,3 +7,4 @@ grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
 alter table auth.users add column if not exists pw text;
+alter table auth.users add column if not exists encrypted_password text;
