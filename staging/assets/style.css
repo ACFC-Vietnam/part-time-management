@@ -825,6 +825,8 @@ body:has(#atbar) .app { padding-bottom: calc(190px + var(--nav-h) + var(--inst-h
 
 #optBox .section { border-bottom: 1px solid var(--line); }
 
+.pingate { max-width: 460px; } .pingate .field { margin: 0; }
+
 /* full-time headcount (assets/hc.js) */
 .hcrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; padding: 7px 11px; border: 0; border-radius: 10px; background: #F4F1EE; font: inherit; font-size: 13px; color: var(--ink); text-align: left; font-variant-numeric: tabular-nums; }
 .hcrow__k { font-weight: 700; color: var(--muted); }
