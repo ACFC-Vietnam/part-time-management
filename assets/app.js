@@ -373,7 +373,7 @@
             <select class="select" id="fStore" disabled><option value="">Chọn cửa hàng</option></select></label>`}
           ${mail || noPin ? "" : `<label class="field"><span class="field__label">Mã PIN <span class="en">· 6 kí tự</span></span>
             <input class="input pin" id="fPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder="••••••"></label>`}
-          <label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>
+          ${noPin ? "" : `<label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>`}
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">${noPin ? "Go to Request" : "Đăng nhập"}</button>
           <p class="login__foot">${noPin ? "" : `<button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>`}${contactHTML(m)}</p>
@@ -407,7 +407,7 @@
       if (!who) { err.textContent = mail ? "Vui lòng nhập email công ty." : "Vui lòng chọn đủ Thương hiệu, Tỉnh/ Thành và Cửa hàng."; err.hidden = false; return; }
       if (!noPin && (mail ? !pin : !/^\d{4,8}$/.test(pin))) { err.textContent = mail ? "Vui lòng nhập mật khẩu." : "Mã PIN gồm 6 ký tự"; err.hidden = false; return; }
       const btn = document.getElementById("loginBtn"); busy(btn, true, noPin ? "Đang mở…" : "Đang đăng nhập…");
-      window.PTR_STORE.keep = document.getElementById("fKeep").checked;
+      window.PTR_STORE.keep = noPin || document.getElementById("fKeep").checked;
       const res = await api("login", mail ? { role: "staff", account: who, password: pin } : { role: "store", store: who, pin, noPin });
       if (!res.ok) { busy(btn, false); err.textContent = res.error; err.hidden = false; return; }
       try { localStorage.setItem(mail ? KEY_LAST_NAME : KEY_LAST, who); } catch (x) { /* ignore */ }
