@@ -376,7 +376,7 @@
           ${noPin ? "" : `<label class="check keep"><input type="checkbox" id="fKeep" ${window.PTR_STORE.keep ? "checked" : ""}> <span>Duy trì đăng nhập</span></label>`}
           <div id="loginErr" class="notice notice--err" hidden></div>
           <button class="btn btn--primary btn--block" id="loginBtn" type="submit" style="margin-top:8px">${noPin ? "Go to Request" : "Đăng nhập"}</button>
-          <p class="login__foot">${noPin ? "" : `<button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>`}${contactHTML(m)}</p>
+          ${noPin ? "" : `<p class="login__foot"><button type="button" class="linkbtn" id="forgotBtn">Quên ${mail ? "mật khẩu" : "mã PIN"}?</button> Admin sẽ đặt lại cho bạn.<br>${contactHTML(m)}</p>`}
         </form>
       </section>`;
     const back = document.getElementById("backGroup"); back && back.addEventListener("click", () => renderLogin());
@@ -500,6 +500,9 @@
   }
   function startApp() {
     document.getElementById("pwBtn").hidden = !!sess().noPin;
+    // stores without PIN: one "Đổi Store" button instead of the account menu
+    const swap = sess().role === "store" && !!(state.publicMeta || state.meta || {}).storeNoPin;
+    document.getElementById("swapBtn").hidden = !swap; document.querySelector(".menuwrap").hidden = swap;
     renderMain();
     if (isRequester()) loadList();
     window.PTR_NOTIF.start(); pollCounts(); clearInterval(state.pollTimer);
@@ -2588,6 +2591,10 @@ const REGIONS = ["South", "North"];
   // ---------------------------------------------------------------- boot
   document.getElementById("logoutBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; logout(false); });
   window.PTR_NAV.help = html => openModal(html);
+  document.getElementById("swapBtn").addEventListener("click", () => {
+    if (state.draft && Object.keys(state.draft.days || {}).length && !confirm("Yêu cầu đang tạo chưa được gửi. Đổi cửa hàng và bỏ yêu cầu này?")) return;
+    logout(true);
+  });
   document.getElementById("instBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; window.PTR_NAV.start(); });
   document.getElementById("pwBtn").addEventListener("click", () => { document.getElementById("menu").hidden = true; openPassword(false); });
   document.getElementById("menuBtn").addEventListener("click", e => { const m = document.getElementById("menu"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
