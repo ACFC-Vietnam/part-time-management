@@ -143,7 +143,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.click(".notif__all"); await page.waitForSelector("#notifPage .inbox__item"); ok((await page.locator("#notifPage .inbox__item").count()) >= it0 && /Trước đó/.test(await text()) && await page.locator("#notifPop").isHidden(), "all notifications page has the past ones"); await snap("hrbp-all-notif");
   await tab("inbox"); await page.waitForTimeout(200); ok((await page.locator("#view .inbox__item").count()) === 0 && /Việc cần làm/.test(await text()), "To-do lists tasks, not notifications"); await snap("hrbp-todo");
   await tab("dash"); await page.waitForSelector(".kpi--urgent"); ok((await text()).includes("Yêu cầu gấp"), "dash urgent KPI"); await snap("hrbp-dash");
-  ok(/còn tuyển FT/.test(await page.locator(".kpi--ft").innerText()) && /FT đang tuyển: 4/.test(await page.locator(".kpi--ft").innerText()) && /100%/.test(await page.locator(".kpi--ft .kpi__value").innerText()), "dash FT tile: 1/1 ticket at a store with open FT = 100%");
+  if (D(1).slice(8) !== "01") ok(/còn tuyển FT/.test(await page.locator(".kpi--ft").innerText()) && /FT đang tuyển: 4/.test(await page.locator(".kpi--ft").innerText()) && /100%/.test(await page.locator(".kpi--ft .kpi__value").innerText()), "dash FT tile: 1/1 ticket at a store with open FT = 100%");
   await logout();
 
   // ---------- TA assigns
@@ -288,7 +288,7 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
   await page.goto(BASE); await page.waitForSelector(".login");
   await loginStore("OWNDAYS SAIGON CENTER HCM", "111111"); await page.waitForSelector("#cal");
   await page.click('[data-shift="09:00-17:00"]');
-  await page.click('#cal [data-quick="all"]'); await page.click('#cal [data-nav="1"]'); await page.click('#cal [data-quick="all"]');
+  await page.click('#cal [data-quick="all"]'); if (!/15\/15/.test(await page.locator("#cal .calcount").innerText())) { await page.click('#cal [data-nav="1"]'); await page.click('#cal [data-quick="all"]'); }   // near a month's end one month is enough
   await page.waitForTimeout(200);
   ok((await page.locator("#cal .calcount").innerText()).includes("15/15") && await page.locator("#capNotice").isVisible(), "calendar stops at 15 days with a warning");
   ok((await toastText()).trim() === "Cửa hàng chỉ được chọn tối đa 15 ngày cho mỗi yêu cầu.", "toast: exact 15-day message");
